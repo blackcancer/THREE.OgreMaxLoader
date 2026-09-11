@@ -7,6 +7,55 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ---
 
+## [2.0.0-alpha.1] – 2026-09-11
+
+### Added
+
+- A local npm test/package setup, 100% line/branch/function/statement coverage gates,
+  JSDoc generation and a GitHub Actions qualification workflow.
+- Tests of the actual modules, including malformed human inputs, float32/index and
+  influence boundaries, reproducible numeric mutations, concurrent loads, resource
+  failures, callbacks, rollback ownership and isolated animation state.
+- Chromium/WebGL smoke tests with real XML/image requests and the bundled PlayerMdl.
+- Separate UV streams/dimensions, colours/tangents, static primitive topologies,
+  sparse pose/morph attributes, baseinfo, animation links and distance LOD.
+- Scene cameras/lights, fog/background, planes, point billboards, node animations,
+  look/track targets and bone-attachment anchors.
+- Pinned official OGRE schema references and an explicit compatibility/gap matrix.
+
+### Fixed
+
+- Single-outcome promise loading and a required texture completion barrier.
+- Static Mesh versus bound SkinnedMesh construction and multi-submesh skeleton roots.
+- Per-entity overrides, stale material passes and untextured materials.
+- Index/stream/influence validation, rest-scale composition and source material alpha,
+  shininess, blending and selected sampling/render-state conversion.
+- Dependency URL resolution, text-request credentials/headers and configured paths.
+
+### Changed
+
+- Production code is separated into documented geometry, skeleton, scene, material,
+  resource and XML modules, importing the application's Three.js peer dependency.
+- All mesh results have Group/LOD roots. StarMade classification is an explicit profile.
+- No global cache activation; synchronous parsing performs no resource I/O.
+- README claims now match qualified behavior. Complete OgreMax feature coverage is
+  still outstanding; this version must not be advertised as a complete implementation.
+- Harmonized LICENSE, the source header and package metadata on the existing
+  CC-BY-3.0 project licence, preserving its legal text. Added the separate upstream
+  MIT notice for the copied OGRE reference schemas.
+
+### Validation
+
+- 43 passing tests, including 80 seeded geometry variations and explicit human-error
+  cases; 100% lines, branches, statements and functions across all production code.
+- JSDoc generation succeeds without warnings or errors.
+- Chromium/SwiftShader renders both static XML and the bundled animated PlayerMdl
+  with no GL error; PlayerMdl loads its textures and 55 animation clips.
+- Three.js 0.160.0 is qualified locally. The added CI workflow is configured for
+  Node.js 20 and 22; remote CI results are separate from these local validations.
+
+---
+
 ## \[1.1.1] – 2026-05-20
 
 ### Fixed

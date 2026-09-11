@@ -1,3 +1,20 @@
+THREE.OgreMaxLoader
+Author: Blackcancer <init-sys-rev@hotmail.com>
+Project: https://github.com/blackcancer/THREE.OgreMaxLoader
+
+Project licence: Creative Commons Attribution 3.0 Unported (CC-BY-3.0).
+The legal text below is retained unchanged. This notice harmonizes the
+project's licence references; it does not introduce a change of licence.
+The former MIT label in the JavaScript header is not the project licence.
+
+Third-party material retains its own licence:
+- The OGRE schema snapshots in docs/reference/ are covered by the MIT
+  licence reproduced in docs/reference/LICENSE. Each snapshot identifies
+  its upstream source and revision.
+- Dependencies retain their own licences, distributed with their packages.
+
+------------------------------------------------------------------------
+
 Creative Commons Legal Code
 
 Attribution 3.0 Unported

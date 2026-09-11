@@ -62,6 +62,7 @@
 
         /* ── Load OgreMax (.scene) ────────────────────────────────────── */
         const loader = new OgreMaxLoader();
+        loader.materialProfile = 'starmade';
         // loader.texturePath = './res/otherTextures/';      // optional override
 
         loader.load(
@@ -69,11 +70,12 @@
             handleSceneLoaded,
             (loaded, total) => console.log(`progress: ${loaded}/${total}`),
             console.error
-        );
+        ).catch(error => console.error('OgreMax load failed:', error));
 
         /* Callback executed once every dependency is ready */
         function handleSceneLoaded(loadedScene) {
             scene.add(loadedScene);                        // add full Ogre scene
+            scene.background = loadedScene.background;
 
             // Retrieve the SkinnedMesh by name
             const mesh = loadedScene.getObjectByName('PlayerMdl')?.children[0];
@@ -90,8 +92,8 @@
             scene.add(helpers);
 
             // Animation mixer – play clip "StandESaluteA"
-            mixer = new THREE.AnimationMixer(mesh);
-            const clip = mixer.clipAction('StandESaluteA');
+            mixer = new THREE.AnimationMixer(loadedScene);
+            const clip = mixer.clipAction(THREE.AnimationClip.findByName(loadedScene.animations, 'StandESaluteA'));
             clip.play();
 
             animate();                                     // start render loop
