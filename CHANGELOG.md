@@ -9,6 +9,10 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Select Float32 shadow depth for source renderer names without `GL`.
+  Preserve the selected precision across WebGL2 and compatible WebGL1
+  publications, projected receivers and cascades.
+
 - Add `renderTextureVisibility` modes for the 2008 and 2011 OgreMax readers.
   Resolve scene nodes or entity owners, apply capture visibility per face
   and roll back failed targets. Existing scenes keep scoped visibility.

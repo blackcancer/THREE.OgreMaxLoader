@@ -637,8 +637,9 @@ export function releaseShadowMaterials(root) {
  * shadowTextures child is present. The renderer publishes selected maps after
  * native caster drawing. Standard receivers use the published representation
  * and other shader programs can retrieve it with getOgreShadowTexture.
- * Conversion on compatible WebGL1 devices stores binary16 depths in
- * RGBA16F. Native-only mode still requires WebGL2 R16F. Scalar and
+ * The source render system selects binary16 or binary32 for depth maps.
+ * Compatible WebGL1 devices use RGBA16F or RGBA32F in conversion mode.
+ * Native-only mode requires matching WebGL2 R16F or R32F. Scalar and
  * packed RGBA8 depth receivers use per-texel projected depth on WebGL2
  * and on highp WebGL1 contexts with OES_standard_derivatives. Active atlases
  * must fit texture, depth renderbuffer and independent viewport axis limits.
@@ -782,6 +783,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
   if (setupType === 'planeoptimal') checkedPlane(optimalPlane, 'Invalid optimal shadow plane normal or distance');
   const selfShadow = bool(node, 'selfShadow', true, context);
   const storageMode = shadowStorageMode(node, context);
+  const depthBits = context.configuration?.sourceRenderSystem?.shadowDepthBits ?? 16;
   const formatPolicy = context.renderTextureFormatPolicy ?? 'convert';
   const casterMaterial = casterName ? context.material(casterName) : undefined;
   const receiverMaterial = receiverName ? context.material(receiverName) : undefined;
@@ -872,7 +874,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
     eligible.sort((a, b) => a.distance - b.distance);
     const selected = new Set(eligible.slice(0, count).map(entry => entry.light));
     const textureShadows = textureTechnique && selected.size > 0;
-    const storage = textureShadows ? resolveShadowStorage(renderer, storageMode, formatPolicy) : undefined;
+    const storage = textureShadows ? resolveShadowStorage(renderer, storageMode, formatPolicy, depthBits) : undefined;
     const sampleStorage = storage || (textureShadows && renderer.isWebGLRenderer && supportsShadowSlope(renderer));
     if (casterMaterial && !distanceMaterial) check(!Array.from(selected).some(light => light.isPointLight), 'Point shadow caster adapter requires MeshDistanceMaterial', 'E_ADAPTER');
     if (setupType === 'uniformfocused' || setupType === 'lispsm' || setupType === 'pssm') {

@@ -4,7 +4,7 @@ Recovered 2010 external data, entity blend policy and cylinder/capsule bounds
 are now integrated, along with focused/LiSPSM controls and child-plane precedence.
 PSSM split projections/atlas drawing/receiver selection are also integrated with
 explicit [conversion and qualification limits](SHADOWS.md#pssm-split-rendering-development-2026-10-07).
-Shadow storage selection publishes R16F depth or R8 luminance and uses the
+Shadow storage selection publishes R16F or R32F depth or R8 luminance and uses the
 selected format in standard Three.js receivers. Device alternatives are described
 in the [shadow storage contract](SHADOWS.md#texture-shadow-storage-development-2026-12-11).
 Current recipes pass 555 CPU checks and 1,920 exact GPU controls (1,776 nonempty).

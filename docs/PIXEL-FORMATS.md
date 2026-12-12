@@ -25,6 +25,8 @@ const scene = await loader.load('room.scene');
 The example selects RGBA4 for unnamed formats and limits a 1024-pixel
 [shadow texture](SHADOWS.md#source-shadow-texture-size) to 512 pixels.
 The default settings use no windows and both capabilities enabled.
+An optional [source renderer name](SHADOWS.md#source-depth-precision)
+selects binary16 or binary32 for shadow depths independently of colour depth.
 Both dimensions are optional together for hardware RTT. Depth defaults to
 32 bits. Values are snapshotted at load or parse entry. No browser display
 query or extra XML field is required.

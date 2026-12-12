@@ -247,7 +247,7 @@ export function cascadeReceiverMaterial(source, count) {
         highp vec2 ${slope}[${slots}];
         void ogrePrepare${name}CascadeSlopes() {
           for (int lightIndex = 0; lightIndex < NUM_${macro}_LIGHT_SHADOWS; lightIndex++) {
-            if (abs(${samplerModes}[lightIndex]) != 1.0) continue;
+            if (abs(${samplerModes}[lightIndex]) != 1.0 && ${samplerModes}[lightIndex] != 3.0) continue;
             for (int split = 0; split < ${capacity}; split++) {
               if (float(split) >= ogre${name}CascadeLayout[lightIndex].x) break;
               int i = lightIndex * ${capacity} + split;
@@ -288,7 +288,7 @@ export function cascadeReceiverMaterial(source, count) {
               vec2 texel = 1.0 / (size * grid);
               ogreCascadeBounds = vec4(tile / grid + texel * 0.5, (tile + 1.0) / grid - texel * 0.5);
               #ifdef OGRE_SHADOW_RECEIVER_PLANE
-              if (abs(ogreShadowStorageMode) == 1.0) {
+              if (abs(ogreShadowStorageMode) == 1.0 || ogreShadowStorageMode == 3.0) {
                 ${vertex ? `ogreShadowSlope = ${slope}[offset] * grid;` : `
                 float biasNormal = ${legacy ? `ogreRead_${shadows}(index)` : `${shadows}[index].shadowNormalBias`};
                 mat4 projectionMatrix = ${selected('Matrices', 'offset')};

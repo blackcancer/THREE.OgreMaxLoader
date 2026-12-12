@@ -255,6 +255,43 @@ failure injected while binding the second scalar output, including an
 independent retry of both maps. CPU probes accepted 128 boundary cases and
 rejected 360 malformed cases without file requests.
 
+## Source depth precision
+
+The [2011 OgreMax scene reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2374-L2400)
+selects the default scalar depth format by searching the source render
+system name for the exact substring `GL`. The loader defaults to `OpenGL`.
+For a scene intended for Direct3D, set the source name before loading.
+
+```js
+loader.sourceRenderSystem = {
+  ...loader.sourceRenderSystem,
+  name: 'Direct3D9 Rendering Subsystem'
+};
+const scene = await loader.load('courtyard.scene');
+```
+
+With a depth request, `OpenGL` and `GL3+` select binary16. Other names
+including `Direct3D9` and lowercase `gl` select binary32. The source name
+must be a nonblank string. A luminance mask ignores the source name.
+Changing the option after loading starts has no effect on that operation.
+
+For binary32, WebGL2 requires
+[EXT_color_buffer_float](https://developer.mozilla.org/en-US/docs/Web/API/EXT_color_buffer_float)
+for a native R32F target. In conversion mode WebGL1 can use RGBA32F with
+OES_texture_float and [WEBGL_color_buffer_float](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_color_buffer_float).
+The WebGL1 path requires highp fragment arithmetic with at least 23 precision
+bits and a rangeMax of at least 127. Nearest sampling and a non-blended
+publication pass avoid dependencies on float filtering and float blending.
+Without a matching colour attachment conversion mode keeps packed depth.
+Native mode rejects unavailable scalar storage before configuring the lights.
+
+The red channel holds the depth unpacked from Three.js's caster atlas.
+Receiver comparisons retain Float32 values after depth bias and per-texel
+slope correction. This preserves distinctions within one binary16 interval.
+The precision of the original rasterization and packed atlas still applies.
+This option models the reader's texture selection on WebGL. It leaves the
+Three.js projection conventions and application shader code unchanged.
+
 ## WebGL1 half-float shadow depth
 
 The [OgreMax OpenGL reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2378-L2400)
@@ -305,6 +342,7 @@ scalar shadow maps. [Reader and storage selection](https://github.com/Miktor/pub
 | Source storage | Three.js representation | Standard material sampling |
 | --- | --- | --- |
 | `PF_FLOAT16_R` (OpenGL) | WebGL2 R16F or converted WebGL1 RGBA16F, nearest filtering | Compare normalized caster and biased receiver depths at binary16 precision with native PCF. |
+| `PF_FLOAT32_R` (other source names) | WebGL2 R32F or converted WebGL1 RGBA32F, nearest filtering | Compare unpacked caster and biased receiver depths at binary32 precision. |
 | `PF_L8` | WebGL2 R8, nearest filtering | Sample a projected caster mask. Background is 1 and caster coverage is 0. Modulative shading applies the configured tint and fade. |
 
 The renderer first generates its normal packed caster atlas. A GPU pass then
@@ -313,10 +351,10 @@ PSSM tiles. Caster animation, alpha testing and standard shadow material hooks
 run in the original pass. Owned receivers choose the matching scalar or packed
 sampler per light, sharing the native sampler slots. Native materials outside
 the configured graph retain access to Three.js's packed atlas. Source fixed-
-function projection, application caster/receiver programs, and the Direct3D
-float selection have separate contracts. [OGRE 1.8 texture shadows](https://www.ogre3d.org/docs/manual18/manual_72.html)
+function projection and application caster/receiver programs remain separate
+from [source depth precision](#source-depth-precision). [OGRE 1.8 texture shadows](https://www.ogre3d.org/docs/manual18/manual_72.html)
 
-The publication and standard receivers round normalized depths to nearest
+For R16F, publication and standard receivers round normalized depths to nearest
 binary16, with ties to even. This includes subnormal depths. The receiver
 rounds after the light's depth bias. Depths in the same representable bin
 compare as equal. The existing camera-frustum tests operate on unrounded
@@ -352,7 +390,7 @@ Textures are borrowed by callers and released with the loaded result.
 
 `renderTextureFormatPolicy = 'native'` rejects unsupported scalar formats.
 `'convert'` uses RGBA8 for a luminance mask on WebGL1. It selects
-[RGBA16F](#webgl1-half-float-shadow-depth) for compatible WebGL1 depth
+[RGBA16F](#webgl1-half-float-shadow-depth) or [RGBA32F](#source-depth-precision) for compatible WebGL1 depth
 requests and retains packed sampling when scalar storage is unavailable. The additional full-atlas
 publication costs one target and one GPU draw per updated selected light.
 Native storage is checked against the actual framebuffer on allocation.

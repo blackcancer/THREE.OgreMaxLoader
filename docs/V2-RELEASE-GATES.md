@@ -1,5 +1,17 @@
 # V2.0.0 release gates
 
+On 2026-12-12 temporary [binary32 shadow](SHADOWS.md#source-depth-precision)
+checks covered 1,540 CPU capability assertions and 38 source-name checks.
+Chromium and Firefox each passed 48 scenes per WebGL version with uniform
+or PSSM projections, all three light families, additive and modulative
+shadows, two receiver slopes and two view projections. Self-reception
+matched the unshadowed control at 225 pixels per main and XML texture view.
+Each context also passed 98,364 checks including 98,304 atlas texels
+compared with decoded packed depth at absolute error below 1.2e-7.
+These checks include attachment rejection, two-light rollback and retry.
+Another 96 checks per context verified native and conversion policies,
+extension loss, mask storage and release. These checks are temporary.
+
 On 2026-12-12 temporary [source visibility](RENDER-TEXTURES.md#source-visibility-policies)
 probes passed 932 Node checks. Chromium and Firefox each passed 688 WebGL1
 and 880 WebGL2 checks for overlapping lists, direct peers, manual updates,

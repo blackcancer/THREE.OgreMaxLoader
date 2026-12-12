@@ -142,7 +142,7 @@ specific effects described here.
 | `externalUserData/userData` | Independent records: type/name/id/reference and direct text | CPU preflight and owned scene registry implemented; all records safely append rather than reproducing the source's external-item-count resize bug |
 | Entity `skeletonAnimationBlendMode` in scene/model | Case-insensitive average/cumulative; empty means average | Main-instance policy implemented in source helper/Ogre mixer; generated views share it, manual resources remain independent. Plain Three.js mixing retains its native contract |
 | External `boundingVolume` cylinder/capsule and `height` | Additional descriptor types; height sets size.x before child size setters | Source-order adapter-facing descriptors implemented, including repeated volumes. This is not automatic collider generation |
-| Shadows `useDepthTexture` | Read from shadows when shadowTextures is encountered and defaults to selfShadow | R16F normalized-depth or R8 luminance mask publication and per-light sampling. Device conversion and program adapter limits are documented in the shadow storage contract. |
+| Shadows `useDepthTexture` | Read from shadows when shadowTextures is encountered and defaults to selfShadow | [R16F or R32F depth](SHADOWS.md#source-depth-precision) or R8 luminance mask publication and per-light sampling. Device conversion and program adapter limits are documented in the shadow storage contract. |
 | Focused/LiSPSM settings | Aggressive focus, simple optimal adjustment, adjustment factor and light-direction threshold | Shared immutable CPU policy feeds actual point/spot focus and all-family simple/geometric NOpt. Explicit empty type means uniform; recovered reader simple factor is zero |
 | Setup-child optimal plane | Later reader passes the setup child to plane decoding | Child coefficients now define the plane as a whole; the documented older outer-plane form remains when no child coefficient is supplied |
 | PSSM setup | Split count/near/far/reduction/padding and aggressive focus | Immutable preflight, detached padded viewing slices, all-family focused/LiSPSM projections, actual atlas viewports and standard receiver selection implemented, including dynamic mixed-count programs; explicit Three.js allocation conversion and pixel/device qualification limits remain |
@@ -627,6 +627,9 @@ and isolated draw order for nested views and all four XML target shapes.
    preserves binary16 precision with RGBA16F when the required extensions
    and fragment precision are available. The packed fallback remains active
    on other WebGL1 devices.
+   [Binary32 shadows](SHADOWS.md#source-depth-precision) follow the 2011
+   renderer-name test. Scalar R32F, converted RGBA32F and packed depth
+   preserve full-precision filtering on supported receivers.
    R16F PCF now bases each depth comparison on its sampled texel on the receiver
    plane, including projected point lights and PSSM. Publication and
    reception use the same binary16 conversion.

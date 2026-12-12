@@ -337,9 +337,9 @@ export class OgreMaxLoader extends THREE.Loader {
    * for GL3+ RGB5, matching RGBA precision or BYTE_RGBA for unavailable
    * colour formats, and scalar Float32, HalfFloat or byte publication for
    * cube/volume depth. For useDepthTexture shadows, compatible highp
-   * WebGL1 devices can store half-float depth in RGBA16F. The fallback
+   * WebGL1 devices preserve the source depth in RGBA16F or RGBA32F. Fallback
    * uses Three.js packed RGBA8. getOgreShadowTexture exposes the published
-   * image. Native-only shadow depth requires a WebGL2 R16F attachment.
+   * image. Native shadow depth requires matching WebGL2 R16F or R32F.
    * Replacement metadata and diagnostics expose the selected storage.
    * 'native' rejects these substitutions before a target clear.
    * Application materials retain the same texture binding when a renderer
@@ -368,6 +368,9 @@ export class OgreMaxLoader extends THREE.Loader {
    * Source OGRE windows and renderer capabilities, captured at operation entry.
    * For absent or empty pixelFormat, a minimum source colour depth of 16 bits
    * selects A4R4G4B4. Other depths select A8R8G8B8. Explicit formats always win.
+   * For XML depth shadows the reader checks the case-sensitive substring
+   * GL in the source renderer name. OpenGL is the default. A Direct3D name
+   * requests Float32 depth, independently of the destination WebGL version.
    * With hardwareRenderToTexture disabled, shadow texture size is capped by
    * the last window's shorter side (4096 without windows). Disabling
    * nonPowerOfTwoTextures rounds down after that cap. WebGL device limits
@@ -375,6 +378,7 @@ export class OgreMaxLoader extends THREE.Loader {
    * @type {OgreSourceRenderSystem}
    * @example
    * loader.sourceRenderSystem = {
+   *   name: 'Direct3D9 Rendering Subsystem',
    *   windows: [{ width: 800, height: 600, colourDepth: 16 }],
    *   hardwareRenderToTexture: false, nonPowerOfTwoTextures: false
    * };

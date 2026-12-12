@@ -73,7 +73,7 @@ highp vec2 ogreReceiverSlope(highp vec4 p, highp vec4 px, highp vec4 py) {
   return all(lessThan(abs(slope), vec2(1e18))) ? slope : vec2(0.0);
 }
 
-highp float ogreCompareProjectedDepth(highp sampler2D depths, highp vec2 uv, highp float depth, bool packedDepth) {
+highp float ogreCompareProjectedDepth(highp sampler2D depths, highp vec2 uv, highp float depth, float storageMode) {
   highp vec2 size = ogreShadowExtent;
   highp vec2 pixel = clamp(floor(uv * size), vec2(0.0), size - 1.0);
   highp vec2 centre = (pixel + 0.5) / size;
@@ -92,7 +92,10 @@ highp float ogreCompareProjectedDepth(highp sampler2D depths, highp vec2 uv, hig
     8.0 * 1.1920929e-7 * magnitude;
   // The packed caster remaps clip Z from [-1,1] to [0,1] after projection.
   // Cancellation near -1 costs absolute precision even at small window depths.
-  if (packedDepth) return step(corrected - tolerance - 2.0 * 1.1920929e-7, unpackRGBAToDepth(stored));
+  if (storageMode != 1.0) {
+    highp float caster = storageMode < 0.0 ? unpackRGBAToDepth(stored) : stored.r;
+    return step(corrected - tolerance - 2.0 * 1.1920929e-7, caster);
+  }
   return step(ogreHalfShadowDepth(corrected - tolerance), stored.r);
 }
 #endif
@@ -113,19 +116,20 @@ export function shadowStorageMode(node, context) {
 }
 
 /**
- * Resolve the source GL storage through WebGL capabilities before configuration
+ * Resolve source shadow storage through WebGL capabilities before configuration
  * changes live lights. WebGL1 can carry the source precision in the red
- * channel of a renderable half-float RGBA texture. Require full fragment
- * precision for explicit ties-to-even conversion. The fallback keeps native
- * packed depth, preserving comparisons when a floating target is unavailable.
+ * channel of a renderable floating RGBA texture. Require high fragment
+ * precision for explicit ties-to-even conversion or full Float32 publication.
+ * The fallback preserves packed depth when scalar output is unavailable.
  * @param {THREE.WebGLRenderer} renderer - Destination renderer.
  * @param {'depth'|'mask'} mode - Requested semantics.
  * @param {'native'|'convert'} policy - Operation's format substitution policy.
+ * @param {16|32} [depthBits=16] - Source depth precision, unused for luminance.
  * @returns {object|undefined} Scalar target description or native packed depth.
  * @throws {OgreMaxError} E_UNSUPPORTED when native storage is unavailable.
  * @internal
  */
-export function resolveShadowStorage(renderer, mode, policy) {
+export function resolveShadowStorage(renderer, mode, policy, depthBits = 16) {
   if (!renderer.isWebGLRenderer) return undefined;
   const webgl2 = renderer.capabilities.isWebGL2;
   if (mode === 'mask') {
@@ -133,26 +137,30 @@ export function resolveShadowStorage(renderer, mode, policy) {
     return { mode, format: webgl2 ? THREE.RedFormat : THREE.RGBAFormat, type: THREE.UnsignedByteType,
       sourceFormat: 'PF_L8', storageFormat: webgl2 ? 'R8' : 'RGBA8' };
   }
-  const half = webgl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
-  check(half || policy === 'convert', 'FLOAT16_R shadow storage requires a WebGL2 floating colour buffer', 'E_UNSUPPORTED');
+  const full = depthBits === 32;
+  const sourceFormat = full ? 'PF_FLOAT32_R' : 'PF_FLOAT16_R';
+  const type = full ? THREE.FloatType : THREE.HalfFloatType;
+  const native = webgl2 && (renderer.extensions.has('EXT_color_buffer_float') ||
+    (!full && renderer.extensions.has('EXT_color_buffer_half_float')));
+  if (native) return { mode, format: THREE.RedFormat, type, sourceFormat, storageFormat: full ? 'R32F' : 'R16F' };
+  check(policy === 'convert', sourceFormat + ' shadow storage requires a WebGL2 floating colour buffer', 'E_UNSUPPORTED');
   if (!webgl2 && renderer.capabilities.precision === 'highp' &&
-      renderer.extensions.has('OES_texture_half_float') && renderer.extensions.has('EXT_color_buffer_half_float')) {
+      renderer.extensions.has(full ? 'OES_texture_float' : 'OES_texture_half_float') &&
+      renderer.extensions.has(full ? 'WEBGL_color_buffer_float' : 'EXT_color_buffer_half_float')) {
     const gl = renderer.getContext();
     const precision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
-    if (precision?.precision >= 23 && precision.rangeMax >= 24) {
-      return { mode, format: THREE.RGBAFormat, type: THREE.HalfFloatType,
-        sourceFormat: 'PF_FLOAT16_R', storageFormat: 'RGBA16F' };
+    if (precision?.precision >= 23 && precision.rangeMax >= (full ? 127 : 24)) {
+      return { mode, format: THREE.RGBAFormat, type, sourceFormat, storageFormat: full ? 'RGBA32F' : 'RGBA16F' };
     }
   }
-  return half ? { mode, format: THREE.RedFormat, type: THREE.HalfFloatType,
-    sourceFormat: 'PF_FLOAT16_R', storageFormat: 'R16F' } : undefined;
+  return undefined;
 }
 
 /**
  * Return the last generated shadow texture for a light on the given renderer.
- * Scalar depth is normalized to [0,1] and rounded to the nearest binary16
- * value with ties to even. Luminance uses 1 for uncovered texels and 0 for
- * caster coverage. The packed RGBA8 fallback uses native Three.js packing.
+ * Scalar depth is normalized to [0,1]. Float32 retains the unpacked caster
+ * depth. Binary16 rounds to nearest with ties to even. Luminance uses 1
+ * for uncovered texels and 0 for caster coverage. The packed RGBA8 fallback uses native Three.js packing.
  * Only completed shadow passes publish a result. A failed caster pass,
  * replaced GPU allocation, resize or context loss invalidates the image.
  * The result remains loader-owned and can change on reconfiguration.
@@ -255,6 +263,7 @@ function publish(renderer, state, record) {
   }
   state.material.uniforms.depthSource.value = map.texture;
   state.material.uniforms.luminanceMask.value = mode === 'mask';
+  state.material.uniforms.fullDepth.value = type === THREE.FloatType;
   try {
     renderer.setRenderTarget(record.target);
     const gl = state.gl;
@@ -265,13 +274,13 @@ function publish(renderer, state, record) {
         'Shadow publication framebuffer is incomplete', 'E_UNSUPPORTED');
       if (renderer.capabilities.isWebGL2) {
         const attachment = pname => gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, pname);
-        const half = type === THREE.HalfFloatType;
-        check(attachment(gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE) === (half ? 16 : 8) &&
+        const bits = type === THREE.FloatType ? 32 : type === THREE.HalfFloatType ? 16 : 8;
+        check(attachment(gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE) === bits &&
           attachment(gl.FRAMEBUFFER_ATTACHMENT_GREEN_SIZE) === 0 &&
-          attachment(gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === (half ? gl.FLOAT : gl.UNSIGNED_NORMALIZED),
+          attachment(gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === (bits === 8 ? gl.UNSIGNED_NORMALIZED : gl.FLOAT),
         'Shadow publication framebuffer format differs from the requested storage', 'E_UNSUPPORTED');
-      } else if (type === THREE.HalfFloatType) {
-        const ext = renderer.extensions.get('EXT_color_buffer_half_float');
+      } else if (type === THREE.HalfFloatType || type === THREE.FloatType) {
+        const ext = renderer.extensions.get(type === THREE.FloatType ? 'WEBGL_color_buffer_float' : 'EXT_color_buffer_half_float');
         check(gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
           ext.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT) === gl.FLOAT,
         'Shadow publication requires a floating colour attachment', 'E_UNSUPPORTED');
@@ -293,18 +302,22 @@ function publish(renderer, state, record) {
 function createShadowPublication(renderer) {
   const geometry = new THREE.PlaneGeometry(2, 2);
   const material = new THREE.ShaderMaterial({
-    uniforms: { depthSource: { value: null }, luminanceMask: { value: false } },
+    // Three's unpackRGBAToDepth follows the shader default precision.
+    precision: 'highp',
+    uniforms: { depthSource: { value: null }, luminanceMask: { value: false }, fullDepth: { value: false } },
     vertexShader: 'varying vec2 sampleUV; void main(){sampleUV=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
     fragmentShader: `#include <packing>
 ${halfShadowDepth}
 uniform highp sampler2D depthSource;
 uniform bool luminanceMask;
+uniform bool fullDepth;
 varying vec2 sampleUV;
 void main() {
-  vec4 encoded = texture2D(depthSource, sampleUV);
-  float scalar = 1.0;
+  highp vec4 encoded = texture2D(depthSource, sampleUV);
+  highp float scalar = 1.0;
   if (!all(equal(encoded, vec4(1.0)))) {
-    scalar = luminanceMask ? 0.0 : ogreHalfShadowDepth(unpackRGBAToDepth(encoded));
+    highp float depth = unpackRGBAToDepth(encoded);
+    scalar = luminanceMask ? 0.0 : (fullDepth ? depth : ogreHalfShadowDepth(depth));
   }
   gl_FragColor = vec4(vec3(scalar), 1.0);
 }`,
@@ -456,10 +469,11 @@ export function supportsShadowSlope(renderer) {
  * Adapt Three.js standard comparisons for scalar or packed light maps in one
  * draw. Uniform accessors retain native light ordering and use the same sampler
  * slots. A per-light mode is set before invoking each native or cascade kernel.
- * With fragment derivatives, compare packed and R16F depths with the biased receiver
+ * With fragment derivatives, compare packed, R16F and R32F depths with the biased receiver
  * plane at that texel's centre. The final depth uses publication precision.
  * R8 coverage, unrelated native maps and devices without derivatives retain
- * their original kernels. Mode -1 identifies loader-owned packed maps.
+ * their original kernels. Modes -1, 0, 1, 2 and 3 select loader-owned
+ * packed, native, binary16, luminance and binary32 maps respectively.
  * @param {THREE.Material} source - Receiver with any projected/cascade variant.
  * @returns {THREE.Material} Owned receiver with scalar sampling support.
  * @internal
@@ -496,7 +510,9 @@ export function storageReceiverMaterial(source) {
       shader.uniforms[mode] = { get value() { return native.map(texture => {
         const record = output(texture);
         if (!record) return 0;
-        return record.storage ? record.storage.mode === 'mask' ? 2 : 1 : -1;
+        if (!record.storage) return -1;
+        if (record.storage.mode === 'mask') return 2;
+        return record.storage.type === THREE.FloatType ? 3 : 1;
       }); } };
       modes += `#if NUM_${macro}_LIGHT_SHADOWS > 0\nuniform float ${mode}[ NUM_${macro}_LIGHT_SHADOWS ];\n#endif\n`;
       const count = `NUM_${macro}_LIGHT_SHADOWS`, slope = 'ogreSlope_' + family;
@@ -504,7 +520,7 @@ export function storageReceiverMaterial(source) {
       slopeDeclarations += `#if ${count} > 0\nhighp vec2 ${slope}[${count}];\n#endif\n`;
       prepareSlopes += `#if ${count} > 0
         for (int lightIndex = 0; lightIndex < ${count}; lightIndex++) {
-          if (abs(${mode}[lightIndex]) == 1.0) {
+          if (abs(${mode}[lightIndex]) == 1.0 || ${mode}[lightIndex] == 3.0) {
             highp vec4 p = ${coord}[lightIndex];
             ${slope}[lightIndex] = ogreReceiverSlope(p, dFdx(p), dFdy(p));
           } else {
@@ -536,8 +552,9 @@ export function storageReceiverMaterial(source) {
         '#ifdef OGRE_SHADOW_RECEIVER_PLANE\nogreShadowOrigin = shadowCoord.xy; ogreShadowExtent = shadowMapSize;\n#endif')
       .replace('return step( compare, unpackRGBAToDepth( texture2D( depths, uv ) ) );',
         '#ifdef OGRE_SHADOW_RECEIVER_PLANE\n' +
-        'if (abs(ogreShadowStorageMode) == 1.0) return ogreCompareProjectedDepth(depths, uv, compare, ogreShadowStorageMode < 0.0);\n#endif\n' +
+        'if (abs(ogreShadowStorageMode) == 1.0 || ogreShadowStorageMode == 3.0) return ogreCompareProjectedDepth(depths, uv, compare, ogreShadowStorageMode);\n#endif\n' +
         'highp vec4 sampleValue = texture2D( depths, uv );\n' +
+        'if (ogreShadowStorageMode == 3.0) return step(compare, sampleValue.r);\n' +
         'if (ogreShadowStorageMode > 1.5) return sampleValue.r;\n' +
         'if (ogreShadowStorageMode > 0.5) return step(ogreHalfShadowDepth(compare), sampleValue.r);\n' +
         'return step(compare, unpackRGBAToDepth(sampleValue));'));

@@ -14,9 +14,10 @@ for directional, spot and projected-point lights. The vertex projection path
 passed 1,008 exact comparisons with native single-map rendering.
 [PSSM projection and limits](docs/SHADOWS.md#pssm-vertex-projection-development-2026-12-11)
 [Texture shadow fitting](docs/SHADOWS.md#texture-shadows-and-mesh-detail) uses the current mesh detail and bone attachments from the first draw.
-Texture shadows publish R16F depth or R8 luminance according to `useDepthTexture`.
-[WebGL1 conversion](docs/SHADOWS.md#webgl1-half-float-shadow-depth) uses
-RGBA16F when available. The packed depth fallback also filters inclined
+Texture shadows publish R16F or R32F depth, or R8 luminance according to
+`useDepthTexture`. [Source renderer selection](docs/SHADOWS.md#source-depth-precision)
+uses `sourceRenderSystem.name` to choose depth precision. Compatible WebGL1
+devices use RGBA16F or RGBA32F. The packed depth fallback also filters inclined
 receivers per texel on WebGL2 and compatible WebGL1 devices.
 [Depth filtering and device limits](docs/SHADOWS.md#packed-depth-filtering-and-device-limits)
 `getOgreShadowTexture(light, renderer)` exposes the generated map to custom
@@ -184,7 +185,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `modelRootMode` | `'flat'` (default) binds model root motion to the scene host. Use `'ogremax'` for independent model motion, aiming and cube captures. [Model ownership](docs/MODEL-NAMES.md#scene-model-transform-ownership) |
 | `sceneBooleanMode` | `'canonical'` (default) accepts true and false. Set `'ogremax'` for 1, 0, yes, no and empty attribute defaults in OgreMax scene and model settings. [Boolean handling](docs/XML-COVERAGE.md#scene-and-model-booleans) |
 | `ogreMaxVersion` | Exporter version for OgreMax XML without a declared version. Empty uses legacy compatibility defaults. Referenced models can inherit their source document's version. [Versioned flags and ordering](docs/FLAGS.md#versioned-movable-masks) |
-| `sourceRenderSystem` | Optional [source windows and capabilities](docs/PIXEL-FORMATS.md#source-render-windows) for omitted XML pixel formats and [shadow size selection](docs/SHADOWS.md#source-shadow-texture-size). |
+| `sourceRenderSystem` | Optional renderer name, [source windows and capabilities](docs/PIXEL-FORMATS.md#source-render-windows) for omitted XML pixel formats and [shadow size selection](docs/SHADOWS.md#source-shadow-texture-size). |
 | `lightingMode` | `'ogre'` (default) activates imported point/spot distance and cone attenuation; `'three'` keeps native falloff. See [lighting contract](docs/LIGHTING.md). |
 | `meshSchema` | `current` (default) or `ogre1.7` for structural validation. The mesh reader supports [legacy texture aliases](docs/MESH-XML-INVENTORY.md#submesh-texture-aliases) in both modes, including indexed shader slots such as `uniform:images[1]`. |
 | `xmlValidation` | `off` (default), `warn` or `error` for [offline mesh, skeleton and DotScene validation](docs/XML-VALIDATION.md). Use `inspectOgreXML(xml)` for a standalone report. |
