@@ -10,13 +10,34 @@ import { check } from './xml.js';
  * unsigned integer storage in the pinned GL3+ reader, not normalized float data.
  * Device-dependent decisions are deferred until rendering. No XML is executed.
  * @param {string} name - Published name with optional PF_ prefix.
+ * @param {'gl3plus'|'ogre1.8-gl'} [backend='gl3plus'] Source attachment conventions.
+ * @see https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLPixelFormat.cpp#L184
  * @returns {object} Native Three.js output type/format and optional slice storage.
  * @throws {OgreMaxError} E_UNSUPPORTED for unknown/compressed colour formats.
  * @internal
  */
-export function pixelStorage(name) {
+export function pixelStorage(name, backend = 'gl3plus') {
   const sourceFormat = name.toUpperCase().replace(/^PF_/, '');
   const float = /^FLOAT(16|32)_(R|GR|RGB|RGBA)$/.exec(sourceFormat);
+  if (backend === 'ogre1.8-gl') {
+    // Desktop compatibility GL writes alpha to alpha, including luminance-alpha
+    // formats. Retain the source alpha through blending before sampling the view.
+    const rgba = { sourceFormat, type: THREE.UnsignedByteType, format: THREE.RGBAFormat };
+    if (['X8R8G8B8', 'X8B8G8R8'].includes(sourceFormat)) return { ...rgba, colourEncoding: 'rgba', captureStorage: 'rgb8' };
+    if (['A2R10G10B10', 'A2B10G10R10'].includes(sourceFormat)) return {
+      ...rgba, type: THREE.FloatType, colourEncoding: 'rgba', captureStorage: 'rgb10-a2'
+    };
+    if (['A8', 'BYTE_A'].includes(sourceFormat)) return { ...rgba, colourEncoding: 'alpha-a', captureStorage: 'rgba8' };
+    if (['BYTE_LA', 'A4L4'].includes(sourceFormat)) return {
+      ...rgba, colourEncoding: 'luminance-a', captureStorage: sourceFormat === 'A4L4' ? 'rgba4' : 'rgba8'
+    };
+    if (sourceFormat === 'SHORT_GR') return { ...rgba, type: THREE.FloatType, colourEncoding: 'luminance-a', captureStorage: 'short_rgba' };
+    if (float && ['R', 'GR'].includes(float[2])) return {
+      ...rgba, type: float[1] === '16' ? THREE.HalfFloatType : THREE.FloatType,
+      colourEncoding: float[2] === 'R' ? 'luminance' : 'luminance-a',
+      captureStorage: (float[2] === 'R' ? 'r' : 'rgba') + float[1] + 'f'
+    };
+  }
   if (float) return { sourceFormat, type: float[1] === '16' ? THREE.HalfFloatType : THREE.FloatType,
     format: float[2] === 'R' ? THREE.RedFormat : float[2] === 'GR' ? THREE.RGFormat : THREE.RGBAFormat,
     storageFallback: float[2] === 'RGB' ? `FLOAT${float[1]}_RGBA` : undefined };
@@ -58,7 +79,7 @@ export function pixelStorage(name) {
  * @param {THREE.WebGLRenderer} renderer - Current device.
  * @param {string} storage - Loader-owned private capture identifier.
  * @param {'native'|'convert'} policy - Snapshotted operation policy.
- * @param {string} [view='rgba'] - Native sampled view for compact byte storage.
+ * @param {string} [view='rgba'] - Sampled channel mapping for the chosen backend.
  * @returns {{internal:string,format:string,type:string,bits:number[],view:string,replacement:(string|undefined)}}
  * Actual native tokens, component sizes, sampled view and optional replacement.
  * @throws {OgreMaxError} E_UNSUPPORTED when a requested native format is unavailable.
@@ -66,6 +87,27 @@ export function pixelStorage(name) {
  */
 export function resolveCaptureStorage(renderer, storage, policy, view = 'rgba') {
   const webgl1 = renderer.capabilities?.isWebGL2 === false;
+  if (storage === 'rgba8' || storage === 'rgba4') {
+    const packed = storage === 'rgba4';
+    return { internal: webgl1 ? 'RGBA' : packed ? 'RGBA4' : 'RGBA8', format: 'RGBA',
+      type: packed ? 'UNSIGNED_SHORT_4_4_4_4' : 'UNSIGNED_BYTE', bits: Array(4).fill(packed ? 4 : 8), view };
+  }
+  if (storage === 'rgb10-a2') {
+    if (webgl1) return byteAlternative(storage, policy, 'WebGL2 normalized RGB10_A2', true);
+    return { internal: 'RGB10_A2', format: 'RGBA', type: 'UNSIGNED_INT_2_10_10_10_REV', bits: [10, 10, 10, 2], view };
+  }
+  const float = /^(r|rgba)(16|32)f$/.exec(storage);
+  if (float) {
+    const half = float[2] === '16', scalar = float[1] === 'r';
+    if (webgl1 && scalar) {
+      check(policy === 'convert', 'Scalar float capture requires WebGL2', 'E_UNSUPPORTED');
+      return { ...resolveCaptureStorage(renderer, half ? 'rgba16f' : 'rgba32f', policy), replacement: half ? 'FLOAT16_RGBA' : 'FLOAT32_RGBA' };
+    }
+    const width = half ? 16 : 32;
+    return { internal: webgl1 ? 'RGBA' : storage.toUpperCase(), format: scalar ? 'RED' : 'RGBA',
+      type: half ? webgl1 ? 'HALF_FLOAT_OES' : 'HALF_FLOAT' : 'FLOAT',
+      bits: scalar ? [width, 0, 0, 0] : Array(4).fill(width), view };
+  }
   if (storage === 'rgb8') return { internal: webgl1 ? 'RGB' : 'RGB8', format: 'RGB', type: 'UNSIGNED_BYTE', bits: [8, 8, 8, 0], view: 'rgba' };
   if (storage === 'rgb565') {
     check(policy === 'convert', 'The OGRE GL3+ RGB5 attachment requires WebGL RGB565 conversion', 'E_UNSUPPORTED');
@@ -87,7 +129,7 @@ export function resolveCaptureStorage(renderer, storage, policy, view = 'rgba') 
   return { internal: channels === 1 ? 'R16_EXT' : channels === 2 ? 'RG16_EXT' : 'RGBA16_EXT',
     format: channels === 1 ? 'RED' : channels === 2 ? 'RG' : 'RGBA', type: 'UNSIGNED_SHORT',
     bits: channels === 1 ? [16, 0, 0, 0] : channels === 2 ? [16, 16, 0, 0] : [16, 16, 16, 16],
-    view: storage === 'l16' ? 'luminance' : 'rgba', replacement: storage === 'short_rgb' ? 'SHORT_RGBA' : undefined };
+    view: storage === 'l16' ? 'luminance' : view, replacement: storage === 'short_rgb' ? 'SHORT_RGBA' : undefined };
 }
 
 /**
@@ -130,27 +172,35 @@ export function prepareCaptureStorage(renderer, state, storage) {
   const texture = renderer.properties?.get?.(state.target.texture)?.__webglTexture;
   check(texture, 'Colour capture requires initialized Three.js r160 texture storage', 'E_RUNTIME');
   const previous = state.nativeTextures?.get(renderer);
-  if (previous?.texture === texture && previous.internal === storage.internal) return;
+  // WebGL1 RGBA uses the same unsized token for bytes, packed and floating
+  // storage. A changed filter can change precision without a new GL object.
+  if (previous?.texture === texture && previous.internal === storage.internal && previous.type === storage.type) return;
   const extension = storage.internal.endsWith('_EXT') ? renderer.extensions.get('EXT_texture_norm16') : undefined;
   const internal = extension?.[storage.internal] ?? gl[storage.internal];
-  check(internal !== undefined && gl[storage.format] !== undefined && gl[storage.type] !== undefined, 'Native colour storage tokens unavailable', 'E_UNSUPPORTED');
+  const type = storage.type === 'HALF_FLOAT_OES' ? renderer.extensions.get('OES_texture_half_float')?.HALF_FLOAT_OES : gl[storage.type];
+  check(internal !== undefined && gl[storage.format] !== undefined && type !== undefined, 'Native colour storage tokens unavailable', 'E_UNSUPPORTED');
   const webgl2 = renderer.capabilities?.isWebGL2 !== false;
   const binding = gl.getParameter(gl.TEXTURE_BINDING_2D);
   const unpackBuffer = webgl2 ? gl.getParameter(gl.PIXEL_UNPACK_BUFFER_BINDING) : null;
   try {
     if (webgl2) gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, state.target.width, state.target.height, 0, gl[storage.format], gl[storage.type], null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, state.target.width, state.target.height, 0, gl[storage.format], type, null);
   } finally {
     gl.bindTexture(gl.TEXTURE_2D, binding);
     if (webgl2) gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, unpackBuffer);
   }
   check(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE, 'Native colour capture framebuffer is incomplete', 'E_UNSUPPORTED');
   if (webgl2) {
+    const component = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE);
+    const expected = storage.view === 'uint' ? gl.UNSIGNED_INT
+      : storage.type === 'FLOAT' || storage.type === 'HALF_FLOAT' ? gl.FLOAT : gl.UNSIGNED_NORMALIZED;
+    check(component === expected, 'Native colour capture component type is unavailable', 'E_UNSUPPORTED');
     const bits = ['RED', 'GREEN', 'BLUE', 'ALPHA'].map(channel => gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,
       gl.COLOR_ATTACHMENT0, gl[`FRAMEBUFFER_ATTACHMENT_${channel}_SIZE`]));
     check(bits.every((value, index) => value === storage.bits[index]), 'Native colour capture precision is unavailable', 'E_UNSUPPORTED');
   }
   state.nativeTextures ??= new WeakMap();
-  state.nativeTextures.set(renderer, { texture, internal: storage.internal }); state.fresh = true;
+  state.nativeTextures.set(renderer, { texture, internal: storage.internal, type: storage.type });
+  state.fresh = true;
 }

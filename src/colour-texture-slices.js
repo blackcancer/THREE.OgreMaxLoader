@@ -6,7 +6,7 @@ import { captureStencilFramebuffer } from './stencil-framebuffer.js';
 import { withCameraClipping } from './camera-clipping.js';
 import { resolveCaptureStorage, prepareCaptureStorage } from './pixel-storage.js';
 
-const shaderViews = new Map([['rgba', 0], ['luminance', 1], ['alpha', 2], ['luminance-alpha', 3], ['uint', 0]]);
+const shaderViews = new Map([['rgba', 0], ['luminance', 1], ['alpha', 2], ['luminance-alpha', 3], ['uint', 0], ['alpha-a', 4], ['luminance-a', 5]]);
 
 /**
  * Native colour capture and Three.js sampler-view publication for OGRE formats.
@@ -17,7 +17,9 @@ const shaderViews = new Map([['rgba', 0], ['luminance', 1], ['alpha', 2], ['lumi
  * RGBA storage. RGB8 captures retain implicit destination alpha one, normalized
  * short captures retain per-fragment 16-bit precision when available, and packed
  * unsigned integers publish to an integer texture without float normalization.
- * This is not end-of-frame quantization of an RGBA colour render.
+ * OGRE 1.8 compatibility GL retains the original alpha channel for alpha and
+ * luminance-alpha views. Normalized RGB10_A2 blends in the packed attachment
+ * before publication to an ordinary floating sampler.
  * Original shaders, materials and deformation still render into the capture.
  * Faces/layers keep independent histories and initialize after resize, including
  * clearEveryFrame=false. Publication uses no fog, clipping, lighting or blending.
@@ -29,16 +31,18 @@ export class ColourTextureSlices {
    * Native slice targets allocate only when first selected for rendering.
    * @param {object} context - Operation allocation ledger.
    * @param {boolean} stencil - Capture needs source stencil-shadow storage.
-   * @param {'luminance'|'alpha'|'luminance-alpha'|'rgba'|'uint'} encoding - GL3+ sampled view.
+   * @param {'luminance'|'alpha'|'luminance-alpha'|'rgba'|'uint'|'alpha-a'|'luminance-a'} encoding - Source sampled view.
    * @param {string} storage - Private capture storage selected by the XML format.
    * @param {'native'|'convert'} [policy='convert'] - Device replacement policy.
-   * @param {number} [publicationType] - Byte, Float32 or unsigned integer carrier.
+   * @param {number} [publicationType] - Byte, HalfFloat, Float32 or unsigned integer carrier.
+   * @param {string} [backend='gl3plus'] Source renderer for diagnostic metadata.
    * @throws {OgreMaxError} Invalid encoding before allocating resources.
    * @throws {*} Construction failure after attempting partial owned cleanup.
    */
-  constructor(context, stencil, encoding, storage, policy = 'convert', publicationType = THREE.UnsignedByteType) {
+  constructor(context, stencil, encoding, storage, policy = 'convert', publicationType = THREE.UnsignedByteType, backend = 'gl3plus') {
     check(shaderViews.has(encoding), 'Invalid colour slice encoding');
     check(['native', 'convert'].includes(policy), 'Invalid colour conversion policy', 'E_RUNTIME');
+    this.backend = backend === 'gl3plus' ? 'ogre-gl3plus' : backend;
     this.stencil = stencil; this.encoding = encoding; this.storage = storage; this.policy = policy; this.publicationType = publicationType;
     this.plans = new WeakMap(); this.replacements = new WeakMap(); this.context = context;
     this.slices = new Map(); this.disposed = false;
@@ -53,7 +57,7 @@ export class ColourTextureSlices {
           : 'varying vec2 colourUV; void main(){colourUV=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
         fragmentShader: encoding === 'uint'
           ? 'uniform highp usampler2D colourSource; in vec2 colourUV; layout(location=0) out highp uvec4 colour; void main(){colour=texture(colourSource,colourUV);}'
-          : 'uniform highp sampler2D colourSource; uniform int colourView; varying vec2 colourUV; void main(){highp vec4 p=texture2D(colourSource,colourUV);gl_FragColor=colourView==1?vec4(p.rrr,1.0):colourView==2?vec4(0.0,0.0,0.0,p.r):colourView==3?vec4(p.rrr,p.g):p;}',
+          : 'uniform highp sampler2D colourSource; uniform int colourView; varying vec2 colourUV; void main(){highp vec4 p=texture2D(colourSource,colourUV);gl_FragColor=colourView==1?vec4(p.rrr,1.0):colourView==2?vec4(0.0,0.0,0.0,p.r):colourView==3?vec4(p.rrr,p.g):colourView==4?vec4(0.0,0.0,0.0,p.a):colourView==5?vec4(p.rrr,p.a):p;}',
         depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false
       });
       this.scene = new THREE.Scene(); this.camera = new THREE.Camera();
@@ -71,11 +75,12 @@ export class ColourTextureSlices {
    * @param {THREE.WebGLRenderer} renderer - Current native device.
    * @param {THREE.WebGLRenderTarget} output - Named live output target.
    * @param {number} [bufferMaximum] - Preflighted renderbuffer size in pixels.
+   * @param {number} [outputType] - Actual device publication type after precision fallback.
    * @returns {void}
    * @throws {OgreMaxError} E_UNSUPPORTED for unavailable storage, E_RANGE for capture size,
    * E_RUNTIME after disposal or if caller changes required publication storage.
    */
-  validate(renderer, output, bufferMaximum = rasterLimits(renderer.getContext?.()).buffer) {
+  validate(renderer, output, bufferMaximum = rasterLimits(renderer.getContext?.()).buffer, outputType = this.publicationType) {
     check(!this.disposed, 'Colour texture conversion disposed', 'E_RUNTIME');
     if (this.encoding === 'uint') check(renderer.capabilities?.isWebGL2 !== false, 'Unsigned integer colour textures require WebGL2', 'E_UNSUPPORTED');
     check(output.texture.type === this.publicationType && output.texture.format === (this.encoding === 'uint' ? THREE.RGBAIntegerFormat : THREE.RGBAFormat)
@@ -83,7 +88,10 @@ export class ColourTextureSlices {
     'Colour publication requires unchanged linear storage', 'E_RUNTIME');
     if (this.encoding === 'uint') check(output.texture.minFilter === THREE.NearestFilter && output.texture.magFilter === THREE.NearestFilter,
       'Unsigned integer textures require nearest filtering', 'E_UNSUPPORTED');
-    this.plans.set(renderer, resolveCaptureStorage(renderer, this.storage, this.policy, this.encoding));
+    const fallback = outputType === THREE.UnsignedByteType && this.publicationType !== outputType && /^r(gba)?(16|32)f$/.test(this.storage);
+    const capture = fallback ? resolveCaptureStorage(renderer, 'rgba8', this.policy)
+      : resolveCaptureStorage(renderer, this.storage, this.policy, this.encoding);
+    this.plans.set(renderer, { ...capture, outputType });
     const maximum = renderer.capabilities?.maxTextureSize;
     if (Number.isFinite(maximum)) check(output.width <= maximum && output.height <= maximum, 'Colour capture exceeds device 2D texture size limit', 'E_RANGE');
     if (Number.isFinite(bufferMaximum)) check(output.width <= bufferMaximum && output.height <= bufferMaximum, 'Colour capture exceeds device renderbuffer size limit', 'E_RANGE');
@@ -142,8 +150,8 @@ export class ColourTextureSlices {
     check(plan, 'Colour capture device preflight missing', 'E_RUNTIME');
     prepareCaptureStorage(renderer, state, plan);
     this.material.uniforms.colourView.value = shaderViews.get(plan.view);
-    output.texture.userData.ogreColourEncoding = { backend: 'ogre-gl3plus', view: plan.view,
-      storage: this.encoding === 'uint' ? 'rgba32ui' : this.publicationType === THREE.FloatType ? 'rgba32f' : 'rgba8',
+    output.texture.userData.ogreColourEncoding = { backend: this.backend, view: plan.view,
+      storage: this.encoding === 'uint' ? 'rgba32ui' : plan.outputType === THREE.FloatType ? 'rgba32f' : plan.outputType === THREE.HalfFloatType ? 'rgba16f' : 'rgba8',
       capture: plan.internal, replacement: plan.replacement };
     if (plan.replacement && this.replacements.get(renderer) !== plan.replacement) {
       this.replacements.set(renderer, plan.replacement);

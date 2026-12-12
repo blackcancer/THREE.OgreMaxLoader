@@ -26,6 +26,7 @@ import { renderOgreSceneViewport } from './scene-renderer.js';
 import { assertStencilOutput, withStencilSource } from './stencil-context.js';
 import { checkDepthStorage, createRenderDepthTexture, DepthTextureSlices } from './depth-texture-slices.js';
 import { ColourTextureSlices } from './colour-texture-slices.js';
+import { sourceTextureSize } from './source-render-system.js';
 import { pixelStorage } from './pixel-storage.js';
 import { bindRenderTexture, resolveRenderTextureStorage, VolumeDepthHistory, withRenderTextureDraw } from './render-texture-device.js';
 
@@ -95,7 +96,9 @@ function lastChild(parent, name) { return children(parent, name).at(-1); }
  * @typedef {object} OgreRenderTextureValues
  * @property {Element} source Original XML identity for provenance, not live setters.
  * @property {string} name Nonempty unique operation texture name.
- * @property {number} width Positive GLsizei storage width, default 512.
+ * @property {object} allocation Initial storage dimensions after source capability selection.
+ * @property {string} textureBackend Source colour attachment conventions.
+ * @property {number} width Positive GLsizei declared width, default 512.
  * @property {number} height Positive declared height; 1D allocation uses one row.
  * @property {number} depth Positive declared volume depth, default one (extension).
  * @property {'1d'|'2d'|'3d'|'cubic'} kind Lowercased source texture type.
@@ -175,11 +178,14 @@ export function readRenderTextureValues(node, context) {
     // WebGL dimensions enter signed GLsizei, independently of device maxima.
     check([width, height, depth].every(value => value > 0 && value <= 0x7fffffff), 'Render texture dimensions outside positive GLsizei range', 'E_RANGE');
     check(kind !== 'cubic' || width === height, 'Cubemap faces must be square', 'E_RANGE');
+    const system = context.sceneDialect === 'dotscene' ? undefined : context.configuration?.sourceRenderSystem;
+    const allocation = sourceTextureSize(kind, width, height, depth, system);
+    const textureBackend = system?.textureBackend ?? 'gl3plus';
     const convertedDepth = isDepth && ['cubic', '3d'].includes(kind);
     const storage = isDepth ? {
       sourceFormat: 'DEPTH', type: convertedDepth ? THREE.FloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat,
       storageFallback: convertedDepth ? 'FLOAT32_RGBA' : undefined
-    } : pixelStorage(format);
+    } : pixelStorage(format, textureBackend);
     let background = defaultBackground.clone(), alpha = defaultAlpha, plane;
     let materials = [], hidden = [], exclusive = [];
     for (const part of children(source)) {
@@ -200,7 +206,7 @@ export function readRenderTextureValues(node, context) {
       } else if (part.nodeName === 'hiddenObjects') hidden = children(part, 'hiddenObject').map(item => required(item, 'name'));
       else if (part.nodeName === 'exclusiveObjects') exclusive = children(part, 'exclusiveObject').map(item => required(item, 'name'));
     }
-    return { source, name, width, height, depth, kind, ...storage, formatPolicy, isDepth, convertedDepth, stencil, background, alpha, planeCoefficients: plane, materials, hiddenNames: hidden, exclusiveNames: exclusive,
+    return { source, name, width, height, depth, allocation, textureBackend, kind, ...storage, formatPolicy, isDepth, convertedDepth, stencil, background, alpha, planeCoefficients: plane, materials, hiddenNames: hidden, exclusiveNames: exclusive,
       cameraName: attr(source, 'camera'), referenceName: attr(source, 'renderObjectName'), scheme: attr(source, 'scheme'), entityOwnerNames, visibilityMode,
       autoUpdate: bool(source, 'autoUpdate', true, context), clear: bool(source, 'clearEveryFrame', true, context), hideReference: bool(source, 'hideRenderObject', true, context) };
   });
@@ -260,7 +266,7 @@ export function validateRenderTextureDevice(renderer, entry) {
     check(target.width <= limits.buffer && target.height <= limits.buffer, 'Render texture exceeds device renderbuffer size limit', 'E_RANGE');
   }
   entry.depthSlices?.validate(renderer, target);
-  entry.colourSlices?.validate(renderer, target, limits.buffer);
+  entry.colourSlices?.validate(renderer, target, limits.buffer, plan.type);
   entry.devicePlans?.set(renderer, plan);
   if (plan.replacement && entry.reportedReplacements && !entry.reportedReplacements.get(renderer)?.has(plan.replacement)) {
     let reported = entry.reportedReplacements.get(renderer);
@@ -389,15 +395,16 @@ export class RenderTextures {
     this.updating = false;
     this.disposed = false;
     for (const description of values) {
-      const { name, width, height, depth, kind, isDepth, convertedDepth, stencil } = description;
+      const { name, kind, isDepth, convertedDepth, stencil, textureBackend } = description;
+      const { width, height, depth } = description.allocation;
       check(!context.namedTextures.has(name), `Duplicate render texture ${name}`);
       const convertedColour = !!description.colourEncoding;
       const options = { type: description.type, format: description.format ?? THREE.RGBAFormat, generateMipmaps: false,
         stencilBuffer: convertedDepth || convertedColour ? false : stencil, depthBuffer: !convertedDepth && !convertedColour };
-      if (isDepth && !convertedDepth) options.depthTexture = createRenderDepthTexture(width, kind === '1d' ? 1 : height, stencil);
+      if (isDepth && !convertedDepth) options.depthTexture = createRenderDepthTexture(width, height, stencil);
       const target = kind === 'cubic' ? new THREE.WebGLCubeRenderTarget(width, options)
         : kind === '3d' ? new THREE.WebGL3DRenderTarget(width, height, depth, options)
-          : new THREE.WebGLRenderTarget(width, kind === '1d' ? 1 : height, options);
+          : new THREE.WebGLRenderTarget(width, height, options);
       protectTargetResize(this, target);
       context.allocated.add(target);
       // r160 WebGL3DRenderTarget replaces its texture after applying constructor options.
@@ -408,8 +415,8 @@ export class RenderTextures {
       if (convertedDepth) { texture.minFilter = THREE.NearestFilter; texture.magFilter = THREE.NearestFilter; }
       if (description.colourEncoding === 'uint') { texture.minFilter = THREE.NearestFilter; texture.magFilter = THREE.NearestFilter; }
       if (convertedDepth) texture.userData.ogreDepthEncoding = { component: 'r', value: 'window-depth', comparisonSampler: false };
-      if (convertedColour) texture.userData.ogreColourEncoding = { backend: 'ogre-gl3plus', view: description.colourEncoding,
-        storage: description.colourEncoding === 'uint' ? 'rgba32ui' : description.type === THREE.FloatType ? 'rgba32f' : 'rgba8' };
+      if (convertedColour) texture.userData.ogreColourEncoding = { backend: textureBackend === 'gl3plus' ? 'ogre-gl3plus' : textureBackend, view: description.colourEncoding,
+        storage: description.colourEncoding === 'uint' ? 'rgba32ui' : description.type === THREE.FloatType ? 'rgba32f' : description.type === THREE.HalfFloatType ? 'rgba16f' : 'rgba8' };
       if (description.storageFallback) texture.userData.ogreFormatReplacement = { requested: description.sourceFormat, actual: description.storageFallback };
       registerRenderSampler(texture, description);
       if (kind === '1d') registerLineTexture(texture);
@@ -426,7 +433,7 @@ export class RenderTextures {
       }
       const depthSlices = convertedDepth ? new DepthTextureSlices(context, stencil) : undefined;
       const colourSlices = convertedColour ? new ColourTextureSlices(context, stencil, description.colourEncoding,
-        description.captureStorage, description.formatPolicy, description.type) : undefined;
+        description.captureStorage, description.formatPolicy, description.type, textureBackend) : undefined;
       const volumeDepth = kind === '3d' && !description.clear && !convertedDepth && !convertedColour
         ? new VolumeDepthHistory(target) : undefined;
       const deviceStorage = !isDepth || convertedDepth;

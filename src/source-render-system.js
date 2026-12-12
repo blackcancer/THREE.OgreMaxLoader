@@ -15,6 +15,8 @@ import { check } from './xml.js';
  * @typedef {object} OgreSourceRenderSystem
  * @property {string} [name='OpenGL'] Source RenderSystem name. The case-sensitive
  * substring GL selects PF_FLOAT16_R for depth shadows, otherwise PF_FLOAT32_R.
+ * @property {'gl3plus'|'ogre1.8-gl'} [textureBackend='gl3plus'] Source colour
+ * attachment and sampler conventions for OgreMax XML render textures.
  * @property {OgreSourceRenderWindow[]} [windows]
  * Ordered windows. Colour depth defaults to 32 bits for each window.
  * @property {boolean} [hardwareRenderToTexture=true] Source RSC_HWRENDER_TO_TEXTURE.
@@ -27,19 +29,21 @@ import { check } from './xml.js';
  * at 32 bits. The software shadow path assigns its size bound on each iteration,
  * so the last window wins. Keep no borrowed references across asynchronous I/O.
  * @param {OgreSourceRenderSystem} [source] - Source device description.
- * @returns {{pixelFormat:string,shadowDepthBits:number,shadowLimit:number,nonPowerOfTwoTextures:boolean}}
+ * @returns {{pixelFormat:string,textureBackend:string,shadowDepthBits:number,shadowLimit:number,nonPowerOfTwoTextures:boolean}}
  * Immutable defaults for one resource operation.
  * @throws {OgreMaxError} E_FORMAT for invalid fields or E_RANGE for bad dimensions.
  * @internal
  */
 export function snapshotSourceRenderSystem(source = {}) {
   check(source && typeof source === 'object' && !Array.isArray(source), 'Invalid sourceRenderSystem', 'E_FORMAT');
+  const { textureBackend = 'gl3plus' } = source;
+  check(['gl3plus', 'ogre1.8-gl'].includes(textureBackend), 'Invalid source texture backend', 'E_FORMAT');
   const { name = 'OpenGL', windows = [], hardwareRenderToTexture = true, nonPowerOfTwoTextures = true } = source;
   check(typeof name === 'string' && name.trim(), 'Invalid source render system name', 'E_FORMAT');
   check(Array.isArray(windows) && typeof hardwareRenderToTexture === 'boolean' &&
     typeof nonPowerOfTwoTextures === 'boolean', 'Invalid source render capabilities', 'E_FORMAT');
   for (const key of Object.keys(source)) {
-    check(['name', 'windows', 'hardwareRenderToTexture', 'nonPowerOfTwoTextures'].includes(key),
+    check(['name', 'textureBackend', 'windows', 'hardwareRenderToTexture', 'nonPowerOfTwoTextures'].includes(key),
       'Unknown sourceRenderSystem field ' + key, 'E_FORMAT');
   }
   let bits = 32, limit = 4096;
@@ -58,7 +62,7 @@ export function snapshotSourceRenderSystem(source = {}) {
       limit = Math.min(width, height);
     }
   }
-  return Object.freeze({ pixelFormat: bits === 16 ? 'A4R4G4B4' : 'A8R8G8B8',
+  return Object.freeze({ textureBackend, pixelFormat: bits === 16 ? 'A4R4G4B4' : 'A8R8G8B8',
     shadowDepthBits: name.includes('GL') ? 16 : 32,
     shadowLimit: hardwareRenderToTexture ? Infinity : limit, nonPowerOfTwoTextures });
 }
@@ -76,4 +80,28 @@ export function sourceShadowSize(size, system) {
   if (!system) return size;
   const limited = Math.min(size, system.shadowLimit);
   return system.nonPowerOfTwoTextures ? limited : 2 ** (31 - Math.clz32(limited));
+}
+
+/**
+ * Apply GLPixelUtil::optionalPO2 to each active allocation axis. Source camera
+ * callbacks read the original positive GLsizei values. Unused dimensions do
+ * not contribute to rounding or overflow. Shadow maps have a separate rule.
+ * @param {'1d'|'2d'|'3d'|'cubic'} kind - Validated target shape.
+ * @param {number} width - Positive XML width.
+ * @param {number} height - Positive XML height.
+ * @param {number} depth - Positive XML layer count.
+ * @param {object} [system] - Captured source settings for this operation.
+ * @returns {{width:number,height:number,depth:number}} Initial native dimensions.
+ * @throws {OgreMaxError} E_RANGE if an expanded axis exceeds signed GLsizei.
+ * @see https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLTexture.cpp#L116
+ * @internal
+ */
+export function sourceTextureSize(kind, width, height, depth, system) {
+  const size = value => {
+    if (system?.nonPowerOfTwoTextures !== false) return value;
+    const expanded = 2 ** (32 - Math.clz32(value - 1));
+    check(expanded <= 0x7fffffff, 'Expanded render texture dimension exceeds GLsizei', 'E_RANGE');
+    return expanded;
+  };
+  return { width: size(width), height: kind === '1d' ? 1 : size(height), depth: kind === '3d' ? size(depth) : 1 };
 }

@@ -1,7 +1,7 @@
 /**
  * @fileoverview Ogre XML conversion and asynchronous dependency loading for Three.js.
  * @author Blackcancer <init-sys-rev@hotmail.com>
- * @version 2.0.0-alpha.7
+ * @version 2.0.0-alpha.8
  * @license CC-BY-3.0
  * @see ./LICENSE for the project licence and third-party notices.
  * @module OgreMaxLoader
@@ -361,9 +361,10 @@ export class OgreMaxLoader extends THREE.Loader {
    * Application materials retain the same texture binding when a renderer
    * chooses a replacement. For a device-specific readback use the actual
    * GL attachment, since Three.js texture fields retain the XML declaration.
-   * RGB8, available normalized 16-bit and unsigned packed 10:10:10:2 use actual
-   * native captures, preserving destination-alpha/quantization/history. Integer
-   * outputs remain integer sampler textures. Colour draws require GLSL3
+   * RGB8, normalized 16-bit and packed 10:10:10:2 use native captures
+   * where available, preserving destination alpha, quantization and history.
+   * In the default GL3+ profile, both packed 10:10:10:2 names produce
+   * integer sampler textures. Colour draws to those textures require GLSL3
    * materials with an unsigned output at location zero. Supply those
    * materials through the application's GPU-program conversion or adapter.
    * For other colour attachments, adapted GLSL3 materials must write float
@@ -389,8 +390,18 @@ export class OgreMaxLoader extends THREE.Loader {
    * requests Float32 depth, independently of the destination WebGL version.
    * With hardwareRenderToTexture disabled, shadow texture size is capped by
    * the last window's shorter side (4096 without windows). Disabling
-   * nonPowerOfTwoTextures rounds down after that cap. WebGL device limits
-   * still apply independently when the view is drawn.
+   * nonPowerOfTwoTextures rounds shadows down after that cap. It rounds
+   * active OgreMax renderTexture dimensions up to the next power of two
+   * before allocation. The camera resolver still sees the declared values.
+   * The signed GLsizei limit applies before allocation and WebGL device
+   * limits apply independently when the view is drawn.
+   * Set textureBackend to 'ogre1.8-gl' for legacy OpenGL colour attachments.
+   * This uses normalized packed 10:10:10:2, alpha from the fragment alpha
+   * channel and luminance views for R and GR floats. The default 'gl3plus'
+   * retains unsigned packed outputs and compact red/green views. The backend
+   * choice is independent of the renderer name used for shadow precision.
+   * Both settings leave DotScene render texture layout unchanged.
+   * @see https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLPixelFormat.cpp#L184
    * @type {OgreSourceRenderSystem}
    * @example
    * loader.sourceRenderSystem = {

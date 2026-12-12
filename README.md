@@ -1,6 +1,6 @@
 # OgreMax XML Loader for Three.js
 
-**2.0.0-alpha.7** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
+**2.0.0-alpha.8** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
 meshes, skeleton and vertex animations, and common scene elements to Three.js
 objects. **Complete OgreMax format coverage is not yet achieved.** See the
 [compatibility matrix](docs/COMPATIBILITY.md) for implemented behavior, known gaps,
@@ -196,7 +196,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `modelRootMode` | `'flat'` (default) binds model root motion to the scene host. Use `'ogremax'` for independent model motion, aiming and cube captures. [Model ownership](docs/MODEL-NAMES.md#scene-model-transform-ownership) |
 | `sceneBooleanMode` | `'canonical'` (default) accepts true and false. Set `'ogremax'` for 1, 0, yes, no and empty attribute defaults in OgreMax scene and model settings. [Boolean handling](docs/XML-COVERAGE.md#scene-and-model-booleans) |
 | `ogreMaxVersion` | Exporter version for OgreMax XML without a declared version. Empty uses legacy compatibility defaults. Referenced models can inherit their source document's version. [Versioned flags and ordering](docs/FLAGS.md#versioned-movable-masks) |
-| `sourceRenderSystem` | Optional renderer name, [source windows and capabilities](docs/PIXEL-FORMATS.md#source-render-windows) for omitted XML pixel formats and [shadow size selection](docs/SHADOWS.md#source-shadow-texture-size). |
+| `sourceRenderSystem` | Select [legacy OpenGL texture formats](docs/PIXEL-FORMATS.md#ogre-18-opengl-render-textures) with `textureBackend: 'ogre1.8-gl'`. Optional renderer name, [source windows and capabilities](docs/PIXEL-FORMATS.md#source-render-windows) for omitted XML pixel formats and [shadow size selection](docs/SHADOWS.md#source-shadow-texture-size). |
 | `lightingMode` | `'ogre'` (default) activates imported point/spot distance and cone attenuation; `'three'` keeps native falloff. See [lighting contract](docs/LIGHTING.md). |
 | `meshSchema` | `current` (default) or `ogre1.7` for structural validation. The mesh reader supports [legacy texture aliases](docs/MESH-XML-INVENTORY.md#submesh-texture-aliases) in both modes, including indexed shader slots such as `uniform:images[1]`. |
 | `xmlValidation` | `off` (default), `warn` or `error` for [offline mesh, skeleton and DotScene validation](docs/XML-VALIDATION.md). Use `inspectOgreXML(xml)` for a standalone report. |

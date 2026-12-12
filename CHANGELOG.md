@@ -9,6 +9,18 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.8] – 2026-12-12
+
+Private development build.
+
+- Add `sourceRenderSystem.textureBackend = 'ogre1.8-gl'` for normalized
+  packed RGB10_A2, source alpha, luminance and opaque RGB render targets.
+  Preserve GL3+ as the default for existing shaders.
+- Apply source power-of-two allocation to active XML texture dimensions.
+  Preserve declared dimensions in the camera callback.
+- Refresh WebGL1 captures when their component type changes under the
+  same RGBA token and check WebGL2 component classes before rendering.
+
 - Align OgreMax billboards with texture shadow cameras and custom receiver
   passes. Restore caller matrices after failed shadow submissions.
 - Add optional `billboardMode = 'ogre1.8'` for initial pool capacity, shared

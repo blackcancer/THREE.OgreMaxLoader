@@ -39,7 +39,59 @@ captures. Invalid native declarations fail during preflight. An incomplete
 or mismatched allocation fails with `E_UNSUPPORTED` before drawing into
 that buffer. Corrected allocations can retry. Earlier passes may have run.
 
+## OGRE 1.8 OpenGL render textures
+
+For scenes authored against the desktop compatibility renderer, set the
+profile before calling the loader. It applies to OgreMax render textures
+independently of the shadow depth choice in `sourceRenderSystem.name`.
+
+```js
+loader.sourceRenderSystem = {
+  textureBackend: 'ogre1.8-gl',
+  nonPowerOfTwoTextures: false
+};
+const scene = await loader.load('room.scene');
+const target = scene.userData.ogreRenderTextures.get('mirror');
+```
+
+With either backend, disabling non-power-of-two support applies
+[GLTexture allocation](https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLTexture.cpp#L116-L118)
+and [optionalPO2](https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLPixelFormat.cpp#L374-L381)
+to the active dimensions. A 13 × 7 × 3 volume allocates 16 × 8 × 4.
+A 1D image keeps one row. A cube must be square before rounding.
+A dimension that would round above signed GLsizei raises `E_RANGE` before
+resource lookup. The camera callback still receives 13, 7 and 3. Explicit
+Three.js resizes remain under application control. This capability defaults
+to true. DotScene retains its original layout.
+
+The optional backend follows [OGRE 1.8.1 internal formats](https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLPixelFormat.cpp#L184-L249).
+The following differences affect fragment output, blending and sampled pixels.
+
+| XML name | Compatibility capture and sampled RGBA |
+| --- | --- |
+| X8R8G8B8, X8B8G8R8 | RGB8, implicit destination and sampled alpha one |
+| A8, BYTE_A | RGBA8, black with the fragment alpha |
+| A4L4, BYTE_LA | RGBA4 or RGBA8, red replicated to RGB with fragment alpha |
+| FLOAT16_R, FLOAT32_R | R16F or R32F, red replicated to RGB with alpha one |
+| FLOAT16_GR, FLOAT32_GR | RGBA16F or RGBA32F, red replicated to RGB with fragment alpha |
+| SHORT_GR | Normalized RGBA16, red replicated to RGB with fragment alpha |
+| A2R10G10B10, A2B10G10R10 | WebGL2 normalized RGB10_A2, floating output and regular sampler, RGBA32F publication when available |
+
+Original material draws blend into the selected capture before the channel
+mapping. Standard source-alpha blending uses the attachment precision. The
+extra channels in RGBA carriers can affect custom blend factors that read
+otherwise absent destination colours. WebGL1 uses an RGBA alternative for
+scalar floats and byte RGBA for normalized 10-bit captures. Normalized
+shorts need EXT_texture_norm16. Missing precision or filtering support may
+select byte storage. The [source fallback order](https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLRenderTexture.cpp#L51-L68)
+uses component-class alternatives. A substituted RGBA capture has its own
+RGBA sampling contract. Use `renderTextureFormatPolicy = 'native'` to
+reject required alternatives. Inspect `texture.userData.ogreColourEncoding`
+and `ogreFormatReplacement` after rendering for the active device decision.
+
 ## Native storage and explicit conversion
+
+The following table describes the default `gl3plus` backend.
 
 `loader.renderTextureFormatPolicy` is snapshotted per operation. `convert`
 (default) allows component-type device alternatives and reports them with

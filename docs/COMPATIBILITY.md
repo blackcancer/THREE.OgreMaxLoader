@@ -1,5 +1,9 @@
 # Compatibility and qualification
 
+OgreMax render textures support [GL3+ and OGRE 1.8 OpenGL channel conventions](PIXEL-FORMATS.md#ogre-18-opengl-render-textures).
+Choose the source profile before binding program outputs and samplers.
+The XML spelling alone cannot distinguish normalized and unsigned 10-bit targets.
+
 Recovered 2010 external data, entity blend policy and cylinder/capsule bounds
 are now integrated, along with focused/LiSPSM controls and child-plane precedence.
 PSSM split projections/atlas drawing/receiver selection are also integrated with

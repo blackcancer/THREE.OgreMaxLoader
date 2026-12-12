@@ -8,6 +8,9 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- Source texture dimensions and the compatibility OpenGL colour profile
+  reference OGRE 1.8.1 GLTexture, GLPixelFormat, GLRenderTexture and Bitwise
+  (OGRE contributors, MIT). The WebGL conversion code is local.
 - Billboard visibility and texture shadow alignment reference OGRE 1.8.1
   BillboardSet and MovableObject (OGRE contributors, MIT) and Three.js
   r160 WebGLShadowMap (three.js authors, MIT). The implementation is local.

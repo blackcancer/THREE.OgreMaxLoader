@@ -321,7 +321,8 @@ export function withRenderTextureDraw(renderer, entry, target, draw) {
   const plan = entry.devicePlans?.get(renderer);
   if (!renderer.isWebGLRenderer) return draw();
   const integer = entry.colourEncoding === 'uint';
-  const float = !entry.colourSlices && !entry.depthSlices && plan?.type === THREE.FloatType;
+  const float = entry.colourSlices ? entry.colourSlices.plans.get(renderer)?.type === 'FLOAT'
+    : !entry.depthSlices && plan?.type === THREE.FloatType;
   const guardBlend = float && !renderer.extensions.has('EXT_float_blend');
   const inspectPrograms = renderer.capabilities?.isWebGL2;
   if (!integer && !guardBlend && !inspectPrograms) return draw();

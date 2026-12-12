@@ -1,5 +1,26 @@
 # V2.0.0 release gates
 
+## Source texture capabilities and attachment profiles
+
+Temporary checks on 2026-12-12 compared OGRE 1.8.1 GLTexture, GLPixelFormat
+and GLRenderTexture from the public tag with the source archive. Desktop
+Mesa 25.2.8 compatibility GL provided attachment and clear-value probes.
+Node completed 262,590 counted checks for initial sizes, shadow rounding,
+invalid profiles, overflow, dialects and synchronous/asynchronous snapshots.
+
+| Checks per browser on Chromium and Firefox | WebGL1 | WebGL2 |
+| --- | ---: | ---: |
+| Historical profile, sampler arrays, type rejection and rounded dimensions | 495 | 2,128 |
+| Selected colour channels, retained frames and resize | 832 | 1,440 |
+| Floating sampler reads including WebGL1 half-float images | 64 | — |
+| Alpha blending, unavailable float blending and precision changes | 198 | 296 |
+
+WebGL2 sampler checks cover all 38 accepted names and aliases across four
+shapes. WebGL1 uses a 15-name subset and three shapes. Pixel checks use
+15 selected names. WebGL1 half-float sampling uses a separate shader
+because direct floating readback is device dependent. See [format limits](PIXEL-FORMATS.md#ogre-18-opengl-render-textures).
+These development probes remain outside the permanent coverage report.
+
 ## Billboard visibility and texture shadows
 
 Temporary checks on 2026-12-12 cover 3,543 capacity, distance, nested
@@ -375,7 +396,7 @@ source90*65536. No new formal tests or exclusions; full format/shader/device/clo
 qualification and final coverage remain open. See
 [sky qualification](ENVIRONMENT.md#integrated-sky-families-and-source-queues-development-2026-10-07).
 
-The private package is at **2.0.0-alpha.7**. The stable release gates remain open.
+The private package is at **2.0.0-alpha.8**. The stable release gates remain open.
 This document records blockers, not permission to reduce the requested scope.
 No format-completeness percentage is currently justified.
 

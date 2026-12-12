@@ -1,7 +1,7 @@
 # Consolidated XML development pass — 2026-12-12
 
 This is the current cross-family inventory, not a release certificate. The
-package remains private at `2.0.0-alpha.7`. Historical qualification notes linked
+package remains private at `2.0.0-alpha.8`. Historical qualification notes linked
 below describe individual evidence scopes; their older “missing” rows must not
 be read as a second current backlog. Existing tests pass 707/707 with source-based
 fixture and expectation updates. New regression coverage remains deferred during
@@ -12,6 +12,12 @@ development. Release still requires 100% per-file line and branch coverage.
 source bounds across queries, managed distance filtering and focused shadow
 views in the optional OGRE 1.8 mode. Both modes orient texture shadow casters
 and receiver overlays per view. Group frustum testing remains conservative.
+
+[Source render texture profiles](PIXEL-FORMATS.md#ogre-18-opengl-render-textures)
+now include OGRE 1.8 OpenGL normalized packed colours, alpha and luminance
+semantics, and round-up of active allocation dimensions. The default GL3+
+profile retains its integer sampler contract. Device substitutions and
+destination-dependent blend factors remain subject to the documented limits.
 
 ## Source boundary
 
