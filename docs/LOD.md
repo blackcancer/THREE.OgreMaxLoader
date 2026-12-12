@@ -396,6 +396,9 @@ where `fovX = fovY * width / height` and P is the live projection. Both
 angles must lie strictly between zero and π. This also applies to terrain
 composite selection. Cutoffs and pixel strategies omit that multiplier.
 
+[Texture shadows](SHADOWS.md#texture-shadows-and-mesh-detail) preview these
+settings before light selection and restore suspended levels and attachments.
+
 ### Reproducing the source radius
 
 The [XML converter](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/Tools/XMLConverter/src/OgreXMLMeshSerializer.cpp#L1180)

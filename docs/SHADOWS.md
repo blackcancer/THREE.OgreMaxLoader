@@ -1218,3 +1218,65 @@ including supplementary Unicode characters, Float32 ties, visibility changes,
 both public parsing paths and a moving eye. Chromium and Firefox passed
 456 WebGL2 checks with a singular parent, competing directional, point or
 spot lights, and independent main and XML camera shadow maps.
+
+## Texture shadows and mesh detail
+
+[OGRE's texture shadow renderer](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreTextureShadowRenderer.cpp#L478)
+assigns the drawing camera to the shadow camera for level selection.
+[Three.js r160](https://github.com/mrdoob/three.js/blob/r160/src/renderers/WebGLRenderer.js#L1165)
+runs the scene hook before it visits LOD objects and later renders the shadow
+maps. Fitting projections directly from visible children in that hook could
+therefore use the previous view's selection or all levels on the first frame.
+
+With a camera, lights and a positive texture budget,
+`scene.userData.configureOgreShadows(renderer, camera)` now previews the
+automatic XML controllers before it ranks lights and fits shadows. Each
+[view](LOD.md#camera-controls) uses its own observer, projection and pixel
+dimensions. The shadow atlas and PSSM slice dimensions never choose mesh
+detail. An XML light attached to a bone missing from the selected manual
+resource no longer consumes a shadow slot. Supply an explicit `ogreViewport`
+on an independent observer for absolute pixel or reference-view selection.
+
+The preview visits parents first. It records visible membership and restores
+level indices, visibility and attachment suppression before projection work.
+Application LODs, overridden update methods, layer-excluded controllers and
+`autoUpdate = false` keep their published selection during this step. Select
+custom controllers before fitting if the application drives their visibility.
+The preview does not undo arbitrary side effects of application setters.
+
+Each configuration samples each eligible renderable's current world vertices
+at most once. Each light and each split still intersects the resulting box
+with its own frustum. The next view samples again, including after animation.
+[OGRE's receiver query](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreMovableObject.cpp#L409)
+consults the source renderable. A named receiver overlay temporarily clears
+`receiveShadow` on its source, so fitting recovers the original flag. This
+keeps the directional projection stable on repeated draws.
+
+### Development checks on 2026-12-12
+
+For the CPU comparison, a triangle at z = −6 switches between a unit mesh
+and a manual resource with four-unit edges. Start each configuration with
+the opposite level visible. Compare sampled vertices and the fitted matrix
+against an explicitly selected control, then inspect the restored selection.
+The four XML strategies, three light types, uniform focused, LiSPSM and
+three-split PSSM produced 324 matching checks. The old path failed 204.
+A separate receiver-overlay comparison found 36 unstable checks out of 216
+before the fix and zero afterwards. Another 320 checks covered bone lights,
+alternate eyes, manual selection, custom updates and failure recovery.
+
+Temporary WebGL checks used Chromium and Firefox with WebGL 1 and 2.
+The viewport was 33×33. The camera moved from z = 6 to 15 and back. The
+first series checked visible levels, vertex sampling, caster callbacks,
+control pixels, projection state and GL errors for the main camera, a 2D
+capture and a reflection. A second series also checked overlay counts with
+an intentionally transparent mask. The two series passed 3,888 and 3,024
+checks respectively. They do not measure permanent line or branch coverage.
+
+A third series used an opaque shadow receiver on a red plane. A colourless
+caster at z = 1 covered the centre pixel at high detail. The manual mesh was
+offset three units along X, leaving the centre lit at low detail. Every frame
+started on the wrong level and was compared with the explicitly selected
+control. All 1,728 checks passed across the main view and 2D capture, both
+`useDepthTexture` values, additive and modulative modes, three directional
+setups and both sphere-distance and absolute-pixel strategies. This tests the
+actual shadow mask independently of which material colours the caster.

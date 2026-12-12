@@ -26,12 +26,14 @@ const families = new WeakMap();
  * this CPU scope. Native LOD clones receive selection restoration, not fabricated
  * original-resource attachment ownership.
  * @param {THREE.Object3D} root - Suspended parent graph.
+ * @param {boolean} [single=false] - Capture only this controller for a temporary
+ * visibility preflight. Descendants are captured as they become visible.
  * @returns {Function} Idempotent synchronous selection/controller restoration.
  * @internal
  */
-export function captureMeshLODState(root) {
+export function captureMeshLODState(root, single = false) {
   const restores = [];
-  if (typeof root?.traverse === 'function') root.traverse(object => {
+  const capture = object => {
     if (!object.isLOD) return;
     const current = object._currentLevel;
     restores.push(() => { object._currentLevel = current; });
@@ -45,7 +47,9 @@ export function captureMeshLODState(root) {
       restores.push(() => { entry.visible = visible; });
       restores.push(() => { entry.anchor.visible = anchorVisible; });
     }
-  });
+  };
+  if (single) capture(root);
+  else if (typeof root?.traverse === 'function') root.traverse(capture);
   let restored = false;
   return () => {
     if (restored) return; restored = true;

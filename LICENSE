@@ -86,7 +86,8 @@ Third-party material retains its own licence:
   integer colour rules and `EXT_float_blend`. The GPU copy and shader use
   Three.js r160 framebuffer interfaces and are independently authored.
 - Texture-shadow visibility and focus selection reference the OGRE scene
-  manager's attenuation sphere and the Three.js r160 camera layer collection.
+  manager's attenuation sphere, texture shadow LOD camera and receiver query
+  (OGRE Team, MIT) and the Three.js r160 camera layer collection.
 - Render-texture owner selection and shadow XML defaults reference the
   attributed OgreMax scene readers and the recovered 2.6.3 Viewer.
 - Shared reflection planes and viewport scheme selection reference the

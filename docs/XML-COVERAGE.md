@@ -506,6 +506,10 @@ Temporary checks covered 6,510 CPU assertions and 912 WebGL checks across
 Chromium and Firefox, both context versions, main, 2D and reflected draws.
 These counts include graphics error checks and exclude permanent coverage.
 
+[Texture shadows and mesh detail](SHADOWS.md#texture-shadows-and-mesh-detail)
+now share current-view level and attachment selection across light budgets,
+focused projections, cascades and custom receiver passes.
+
 ## Remaining V2 blockers
 
 [Live plane equations](PLANES.md#live-reflection-and-shadow-equations)

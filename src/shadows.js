@@ -9,6 +9,10 @@ import { bool, check, children, color, number } from './xml.js';
 import { validateEnvironmentXML } from './environment-xml.js';
 import { prepareDirectionalShadow } from './directional-shadow.js';
 import { focusedDirectionalBodies, focusedProjection, focusedSpotBodies } from './focused-shadow.js';
+import { captureMeshLODState } from './mesh-lod.js';
+import { DistanceLOD } from './distance-lod.js';
+import { PixelLOD } from './pixel-lod.js';
+import { withLODViewport } from './lod-viewport.js';
 import { intersectsShadowPlanes, shadowRenderableBounds } from './shadow-bounds.js';
 import { modulativeShadowMaterial, validateModulativeReceiver } from './modulative-shadow.js';
 import { cloneMaterial } from './material-variants.js';
@@ -285,33 +289,75 @@ function prepareShadowVariant(cache, source, create, rollback, context) {
 }
 
 /**
+ * Collect this view's light and geometry membership before r160 projectObject.
+ * OGRE associates the draw camera with every shadow texture. Select the XML
+ * controllers in parent-first order while traversing, including attachment
+ * suppression. A later PSSM slice changes the clipping volume only. Native
+ * application LODs, layer-excluded and manually controlled levels keep their
+ * published visibility. Never call an application LOD's update as a preview.
+ *
+ * The snapshot is private to one configuration. Restore every touched level
+ * and attachment before validating projections or publishing renderer state.
+ * @param {THREE.Object3D} root - Updated scene graph.
+ * @param {THREE.Camera} camera - Draw view, independent of atlas dimensions.
+ * @param {THREE.WebGLRenderer} renderer - Viewport provider for pixel LOD.
+ * @returns {Set<THREE.Object3D>} Visible graph for this draw.
+ * @throws {*} First selection or cleanup failure.
+ * @see https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreTextureShadowRenderer.cpp#L478
+ * @internal
+ */
+function shadowViewObjects(root, camera, renderer) {
+  const visible = new Set(), restores = [];
+  let failed = false, failure;
+  try {
+    withLODViewport(renderer, camera, () => root.traverseVisible(object => {
+      if (object instanceof PixelLOD && object.autoUpdate === true && object.layers.test(camera.layers) &&
+          (object.update === PixelLOD.prototype.update || object.update === DistanceLOD.prototype.update)) {
+        restores.push(captureMeshLODState(object, true));
+        object.update(camera);
+      }
+      visible.add(object);
+    }));
+  } catch (error) { failed = true; failure = error; }
+  for (const restore of restores.reverse()) {
+    if (failed) attemptResourceRestore(root, restore);
+    else try { restore(); } catch (error) { failed = true; failure = error; }
+  }
+  if (failed) throw failure;
+  return visible;
+}
+
+/**
  * Sample current renderable bounds visible to a default shadow camera and
  * active view. Camera layers filter both sets before sampling vertices, just as
  * r160 filters source draws for this view and its shadow pass. OGRE uses these
  * two camera-specific bounds during focus fitting.
  * The source eye is included in scene bounds, independently of the inverse-view
  * origin or raw reflected orientation carrier, matching its reader path.
- * @param {THREE.Object3D} root Graph containing renderables.
+ * @param {object} samples Per-view visible objects and lazy world bounds.
  * @param {THREE.Camera} view Active view camera with current matrices.
  * @param {THREE.Frustum} lightFrustum Default shadow-camera frustum.
  * @returns {{sceneBounds: THREE.Box3, receiverBounds: THREE.Box3}} Bounds.
  * @throws {OgreMaxError} If a renderable has nonfinite world bounds.
  * @internal
  */
-function focusedBounds(root, view, lightFrustum) {
+function focusedBounds(samples, view, lightFrustum) {
   const viewFrustum = new THREE.Frustum().setFromProjectionMatrix(
     new THREE.Matrix4().multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
   const receiverPlanes = hasOgreFarZero(view) ? viewFrustum.planes.filter((_, index) => index !== 4) : viewFrustum.planes;
   const sceneBounds = new THREE.Box3();
   const receiverBounds = new THREE.Box3();
-  root.traverseVisible(object => {
-    if (!object.geometry || !object.layers.test(view.layers) || object.userData.ogreShadowReceiverOverlay) return;
-    const bounds = shadowRenderableBounds(object);
-    if (bounds.isEmpty()) return;
+  for (const object of samples.visible) {
+    if (!object.geometry || !object.layers.test(view.layers) || object.userData.ogreShadowReceiverOverlay) continue;
+    // A skinned mesh can be shared by every split and several lights.
+    // Sample its live pose once, then test each frustum independently.
+    if (!samples.bounds.has(object)) samples.bounds.set(object, shadowRenderableBounds(object));
+    const bounds = samples.bounds.get(object);
+    if (bounds.isEmpty()) continue;
     check([...bounds.min, ...bounds.max].every(Number.isFinite), 'Invalid focused shadow object bounds');
     if (lightFrustum.intersectsBox(bounds)) sceneBounds.union(bounds);
-    if ((receiverOverrides.get(object) ?? object.receiveShadow) && intersectsShadowPlanes(bounds, receiverPlanes)) receiverBounds.union(bounds);
-  });
+    if (samples.receivers.has(object) && intersectsShadowPlanes(bounds, receiverPlanes)) receiverBounds.union(bounds);
+  }
   sceneBounds.expandByPoint(ogreCameraWorldPosition(view));
   return { sceneBounds, receiverBounds };
 }
@@ -326,7 +372,7 @@ function focusedBounds(root, view, lightFrustum) {
  * A null focus result retains the validated default rather than a stale fit.
  * @param {THREE.DirectionalLight} light Imported light.
  * @param {THREE.Camera} view Active renderer camera.
- * @param {THREE.Object3D} root Scene graph holding eligible geometry.
+ * @param {object} samples Per-view visible objects and lazy world bounds.
  * @param {number} offset Default shadow camera forward offset.
  * @param {number} unitsPerMeter XML-to-world conversion factor.
  * @param {number} farDistance XML shadow far distance in source units.
@@ -337,7 +383,7 @@ function focusedBounds(root, view, lightFrustum) {
  * @throws {OgreMaxError} If the default camera or focus volume is invalid.
  * @internal
  */
-function prepareFocusedDirectionalShadow(light, view, root, offset, unitsPerMeter, farDistance, size, lispsm = false, settings) {
+function prepareFocusedDirectionalShadow(light, view, samples, offset, unitsPerMeter, farDistance, size, lispsm = false, settings) {
   const commitDefault = prepareDirectionalShadow(light, view, offset, unitsPerMeter, farDistance, size);
   const preview = Object.create(light);
   preview.matrixWorld = light.matrixWorld.clone();
@@ -348,7 +394,7 @@ function prepareFocusedDirectionalShadow(light, view, root, offset, unitsPerMete
   preview.shadow = light.shadow.clone();
   prepareDirectionalShadow(preview, view, offset, unitsPerMeter, farDistance, size)();
   preview.shadow.updateMatrices(preview);
-  const { sceneBounds, receiverBounds } = focusedBounds(root, view, preview.shadow.getFrustum());
+  const { sceneBounds, receiverBounds } = focusedBounds(samples, view, preview.shadow.getFrustum());
   const direction = targetLightDirection(light).normalize();
   const { bodyB, bodyLVS } = focusedDirectionalBodies(view, sceneBounds, receiverBounds, direction,
     farDistance > 0 ? farDistance / unitsPerMeter : 0);
@@ -380,7 +426,7 @@ function prepareFocusedDirectionalShadow(light, view, root, offset, unitsPerMete
  * retain their original update hook and target-based orientation.
  * @param {THREE.SpotLight} light Shadow-casting spotlight.
  * @param {THREE.Camera} view Active view camera.
- * @param {THREE.Object3D} root Renderable graph.
+ * @param {object} samples Per-view visible objects and lazy world bounds.
  * @param {number} size Planned square shadow map size.
  * @param {boolean} [lispsm=false] Apply default LiSPSM warp before unit-cube fitting.
  * @param {number} [unitsPerMeter=1] Source attenuation units per output-world unit.
@@ -389,10 +435,10 @@ function prepareFocusedDirectionalShadow(light, view, root, offset, unitsPerMete
  * @throws {OgreMaxError} For invalid default projection or focus bounds.
  * @internal
  */
-function prepareFocusedSpotShadow(light, view, root, size, lispsm = false, unitsPerMeter = 1, settings) {
+function prepareFocusedSpotShadow(light, view, samples, size, lispsm = false, unitsPerMeter = 1, settings) {
   const preview = spotShadowCamera(light, size, Object.hasOwn(light.userData, 'ogreLightDirection') ? view : undefined, unitsPerMeter);
   const frustum = new THREE.Frustum().setFromProjectionMatrix(preview.projectionMatrix.clone().multiply(preview.matrixWorldInverse));
-  const { sceneBounds } = focusedBounds(root, view, frustum);
+  const { sceneBounds } = focusedBounds(samples, view, frustum);
   const { bodyB, bodyLVS } = focusedSpotBodies(view, sceneBounds, frustum,
     light.getWorldPosition(new THREE.Vector3()), settings?.aggressiveFocus);
   const alignment = lispsm ? targetLightDirection(light) : undefined;
@@ -423,7 +469,7 @@ function prepareFocusedSpotShadow(light, view, root, size, lispsm = false, units
  * viewport, material and map state remain unchanged until commit.
  * @param {THREE.PointLight} light Source point light.
  * @param {THREE.Camera} view Active camera with current view matrices.
- * @param {THREE.Object3D} root Graph of visible eligible renderables.
+ * @param {object} samples Per-view visible objects and lazy world bounds.
  * @param {number} offset Forward coverage fraction.
  * @param {number} unitsPerMeter Source units per world unit.
  * @param {number} farDistance Source XML coverage distance.
@@ -433,10 +479,10 @@ function prepareFocusedSpotShadow(light, view, root, size, lispsm = false, units
  * @throws {OgreMaxError} Invalid default projection, bounds or focus volume.
  * @internal
  */
-function prepareFocusedPointShadow(light, view, root, offset, unitsPerMeter, farDistance, lispsm = false, settings) {
+function prepareFocusedPointShadow(light, view, samples, offset, unitsPerMeter, farDistance, lispsm = false, settings) {
   const preview = pointShadowCamera(light, view, offset, unitsPerMeter, farDistance);
   const frustum = new THREE.Frustum().setFromProjectionMatrix(preview.projectionMatrix.clone().multiply(preview.matrixWorldInverse));
-  const { sceneBounds } = focusedBounds(root, view, frustum);
+  const { sceneBounds } = focusedBounds(samples, view, frustum);
   const { bodyB, bodyLVS } = focusedSpotBodies(view, sceneBounds, frustum, light.getWorldPosition(new THREE.Vector3()), settings?.aggressiveFocus);
   const direction = lispsm ? pointShadowDirection(light) : undefined;
   const projection = focusedProjection(view, preview.matrixWorldInverse, preview.projectionMatrix, bodyB, bodyLVS,
@@ -459,7 +505,7 @@ function prepareFocusedPointShadow(light, view, root, offset, unitsPerMeter, far
  * allocation and viewport updates subsequently draw every split's caster frustum.
  * @param {THREE.Light} light Selected directional, spot or point light.
  * @param {THREE.Camera} view Active renderer/source camera.
- * @param {THREE.Object3D} root Eligible renderable graph.
+ * @param {object} samples Per-view visible objects and lazy world bounds.
  * @param {object} settings Immutable XML PSSM split/focus policy.
  * @param {number} offset Source directional/point forward fraction.
  * @param {number} unitsPerMeter Source unit conversion.
@@ -469,7 +515,7 @@ function prepareFocusedPointShadow(light, view, root, offset, unitsPerMeter, far
  * @throws {OgreMaxError} Invalid intervals, default/focused bounds or projections.
  * @internal
  */
-function preparePSSMShadow(light, view, root, settings, offset, unitsPerMeter, farDistance, size) {
+function preparePSSMShadow(light, view, samples, settings, offset, unitsPerMeter, farDistance, size) {
   const cameras = [], intervals = [];
   for (let index = 0; index < settings.splitCount; index++) {
     const slice = pssmViewSlice(view, settings, index, unitsPerMeter);
@@ -479,9 +525,9 @@ function preparePSSMShadow(light, view, root, settings, offset, unitsPerMeter, f
     const policy = { aggressiveFocus: settings.aggressiveFocus, simpleOptimalAdjust: true,
       optimalAdjustFactor: index === 0 ? 5 : index === 1 ? 1 : 0,
       lightDirectionThreshold: Math.fround(0.451) };
-    if (light.isDirectionalLight) prepareFocusedDirectionalShadow(preview, slice.camera, root, offset, unitsPerMeter, farDistance, size, true, policy)();
-    else if (light.isSpotLight) prepareFocusedSpotShadow(preview, slice.camera, root, size, true, unitsPerMeter, policy)();
-    else prepareFocusedPointShadow(preview, slice.camera, root, offset, unitsPerMeter, farDistance, true, policy)();
+    if (light.isDirectionalLight) prepareFocusedDirectionalShadow(preview, slice.camera, samples, offset, unitsPerMeter, farDistance, size, true, policy)();
+    else if (light.isSpotLight) prepareFocusedSpotShadow(preview, slice.camera, samples, size, true, unitsPerMeter, policy)();
+    else prepareFocusedPointShadow(preview, slice.camera, samples, offset, unitsPerMeter, farDistance, true, policy)();
     preview.shadow.updateMatrices(preview);
     cameras.push(cloneViewCamera(preview.shadow.camera)); intervals.push({ near: slice.near, far: slice.far });
   }
@@ -573,6 +619,12 @@ export function releaseShadowMaterials(root) {
  * use owned per-slot shader variants without changing borrowed flags/materials.
  * Disable/reconfiguration restores those overrides. Custom independent GPU
  * shadow programs and general queue/transparent-caster ordering are not translated.
+ * Texture views preview automatic XML mesh and region LODs from the active
+ * camera before selecting lights and fitting projections. This includes manual
+ * mesh resources and their bone attachments. Explicitly disabled or custom LOD
+ * updates keep the current selection. Each light and PSSM split tests the same
+ * per-view deformed bounds against its own frustum. An adapted receiver uses
+ * the original receiveShadow flag even while a separate overlay owns its draw.
  * Call root.userData.configureOgreShadows(renderer, camera) after loading; renderer state
  * is application-owned and cannot be configured until a renderer is supplied.
  * Native grouped cutouts select each active slot after onBeforeShadow.
@@ -785,17 +837,19 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
         lights.push(object);
       }
     });
-    const visible = new Set();
-    root.traverseVisible(object => visible.add(object));
     if (camera) check(camera.isCamera, 'Expected a shadow selection camera');
+    root.updateWorldMatrix(true, true);
+    if (camera) camera.updateWorldMatrix(true, false);
+    const preview = camera && textureTechnique && count > 0 && lights.length > 0;
+    const visible = preview ? shadowViewObjects(root, camera, renderer) : new Set();
+    if (!preview) root.traverseVisible(object => visible.add(object));
+    const samples = { visible, bounds: new Map(), receivers: new Set() };
     const candidates = lights.filter(light => visible.has(light) && (!camera || light.layers.test(camera.layers))
       && !light.userData.ogreLightContributions?.ambient
       && (!light.isSpotLight || light.angle > 0) && (casterOverrides.get(light) ?? light.castShadow));
     if (textureTechnique && count > 0 && candidates.length > count && candidates.some(light => !light.isDirectionalLight)) {
       check(camera?.isCamera, 'Shadow texture budget requires the active camera');
     }
-    root.updateWorldMatrix(true, true);
-    if (camera) camera.updateWorldMatrix(true, false);
     const eye = camera ? ogreCameraWorldPosition(camera) : new THREE.Vector3();
     const frustum = camera ? new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)) : null;
     const planes = frustum && hasOgreFarZero(camera) ? frustum.planes.filter((_, index) => index !== 4) : frustum?.planes;
@@ -867,6 +921,10 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
             overlay: object.children.find(child => child.userData.ogreShadowReceiverOverlay) }
           : undefined);
       const receives = receiverOverrides.get(object) ?? (previousReceiver && object.receiveShadow === false ? previousReceiver.sourceReceive : object.receiveShadow);
+      // An adapted receiver overlay owns the draw and temporarily clears
+      // receiveShadow on its source. Fit from the recovered flag on every
+      // frame, including after a scheme change or a clone of the graph.
+      if (receives) samples.receivers.add(object);
       // All passes of one source technique follow its first pass collection.
       // Native material arrays represent distinct slot techniques instead.
       const parentSource = object.userData.ogrePass && object.parent ? shadowMaterialSource(object.parent) : undefined;
@@ -905,12 +963,12 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
     const worldPlane = setupType === 'planeoptimal' && textureShadows ? scenePlane(optimalPlane, conversion ?? root) : null;
     for (const object of lights) {
       if (cascaded && selected.has(object)) {
-        projections.push(preparePSSMShadow(object, camera, root, settings, offset, unitsPerMeter, farDistance, size));
+        projections.push(preparePSSMShadow(object, camera, samples, settings, offset, unitsPerMeter, farDistance, size));
         continue;
       }
       if (technique !== 'none' && selected.has(object) && (setupType === 'planeoptimal' || object.isPointLight)) {
         const commit = setupType === 'planeoptimal' ? preparePlaneOptimalShadow(object, camera, worldPlane)
-          : setupType === 'uniformfocused' || setupType === 'lispsm' ? prepareFocusedPointShadow(object, camera, root, offset, unitsPerMeter, farDistance, setupType === 'lispsm', settings)
+          : setupType === 'uniformfocused' || setupType === 'lispsm' ? prepareFocusedPointShadow(object, camera, samples, offset, unitsPerMeter, farDistance, setupType === 'lispsm', settings)
             : preparePointShadow(object, camera, offset, unitsPerMeter, farDistance);
         validateAtlas(commit.frameExtents.x, commit.frameExtents.y, 'Shadow');
         projections.push(commit);
@@ -920,10 +978,10 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
       validateAtlas(extent.x, extent.y, 'Shadow', selected.has(object));
       projections.push(() => restorePlaneOptimalShadow(object));
       if (camera && object.isDirectionalLight) projections.push(setupType === 'uniformfocused' || setupType === 'lispsm'
-        ? prepareFocusedDirectionalShadow(object, camera, root, offset, unitsPerMeter, farDistance, size, setupType === 'lispsm', settings)
+        ? prepareFocusedDirectionalShadow(object, camera, samples, offset, unitsPerMeter, farDistance, size, setupType === 'lispsm', settings)
         : prepareDirectionalShadow(object, camera, offset, unitsPerMeter, farDistance, size));
       if (camera && object.isSpotLight && object.angle > 0 && (setupType === 'uniformfocused' || setupType === 'lispsm')) {
-        projections.push(prepareFocusedSpotShadow(object, camera, root, size, setupType === 'lispsm', unitsPerMeter, settings));
+        projections.push(prepareFocusedSpotShadow(object, camera, samples, size, setupType === 'lispsm', unitsPerMeter, settings));
       } else if (object.isSpotLight && technique !== 'none' && selected.has(object) && Object.hasOwn(object.userData, 'ogreLightDirection')) {
         projections.push(prepareSpotShadow(object, size, camera, unitsPerMeter));
       }

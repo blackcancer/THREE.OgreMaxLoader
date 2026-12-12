@@ -21,6 +21,9 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ### Fixed
 
+- Fit texture shadows and assign light slots using the active mesh level.
+  Keep custom receiver bounds stable across frames and sample deformed
+  vertices once per configuration across lights and PSSM splits.
 - Convert world look positions, tracking offsets and the camera yaw axis
   with the scene. Honor historical source-world camera offsets in OGRE 1.8 mode.
 - Resolve XML shadow texture ties in OGRE name order at Float32 precision.
