@@ -365,6 +365,23 @@ export class OgreMaxLoader extends THREE.Loader {
   renderTextureFormatPolicy = 'convert';
 
   /**
+   * Source OGRE windows and renderer capabilities, captured at operation entry.
+   * For absent or empty pixelFormat, a minimum source colour depth of 16 bits
+   * selects A4R4G4B4. Other depths select A8R8G8B8. Explicit formats always win.
+   * With hardwareRenderToTexture disabled, shadow texture size is capped by
+   * the last window's shorter side (4096 without windows). Disabling
+   * nonPowerOfTwoTextures rounds down after that cap. WebGL device limits
+   * still apply independently when the view is drawn.
+   * @type {OgreSourceRenderSystem}
+   * @example
+   * loader.sourceRenderSystem = {
+   *   windows: [{ width: 800, height: 600, colourDepth: 16 }],
+   *   hardwareRenderToTexture: false, nonPowerOfTwoTextures: false
+   * };
+   */
+  sourceRenderSystem = {};
+
+  /**
    * Optional equivalent of OgreMaxScene::Callback::GetRenderTextureCamera.
    * Called synchronously once per XML target at binding in document order,
    * for parse, parseAsync and load. Return a borrowed PerspectiveCamera or

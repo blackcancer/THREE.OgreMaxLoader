@@ -1,3 +1,4 @@
+import { snapshotSourceRenderSystem } from './source-render-system.js';
 import { snapshotExportDirectories } from './export-directories.js';
 import { check } from './xml.js';
 import { ogreMaxVersionPattern } from './render-flags.js';
@@ -5,6 +6,7 @@ import { ogreMaxVersionPattern } from './render-flags.js';
 /**
  * @typedef {object} OgreLoaderConfiguration
  * @property {'auto'|'native'|'adapter'} resourceMode External-resource selection.
+ * @property {object} sourceRenderSystem Reduced OGRE window and texture capabilities.
  * @property {Function|null} renderTextureCamera Synchronous per-target view selection.
  * @property {'native'|'convert'} renderTextureFormatPolicy XML pixel replacement.
  * @property {boolean} strict Unsupported-field policy at operation entry.
@@ -51,10 +53,12 @@ import { ogreMaxVersionPattern } from './render-flags.js';
  * @param {THREE.Loader|object} loader - Public loading configuration.
  * @returns {OgreLoaderConfiguration} Frozen policy descriptor with owned collections.
  * @throws {OgreMaxError} E_RUNTIME for malformed fields, E_ADAPTER for adapter
- * registrations, E_FACTORY for scene/stencil factories, E_FORMAT for source modes.
+ * registrations, E_FACTORY for scene/stencil factories, E_FORMAT for source modes,
+ * E_RANGE for source window dimensions or colour depth outside the accepted range.
  * @internal
  */
 export function snapshotLoaderConfiguration(loader) {
+  const sourceRenderSystem = snapshotSourceRenderSystem(loader.sourceRenderSystem);
   const renderTextureCamera = loader.renderTextureCamera ?? null;
   check(renderTextureCamera === null || typeof renderTextureCamera === 'function', 'Invalid renderTextureCamera callback', 'E_RUNTIME');
   const resourceMode = loader.resourceMode ?? 'auto', renderTextureFormatPolicy = loader.renderTextureFormatPolicy ?? 'convert';
@@ -121,7 +125,7 @@ export function snapshotLoaderConfiguration(loader) {
     check(typeof owner === 'string' && owner.length > 0 && typeof companion === 'string' && companion.length > 0,
       'User data source and file must be nonempty strings', 'E_RUNTIME');
   }
-  return Object.freeze({ ...snapshotExportDirectories(loader), resourceMode, renderTextureFormatPolicy, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
+  return Object.freeze({ ...snapshotExportDirectories(loader), sourceRenderSystem, resourceMode, renderTextureFormatPolicy, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
     path, texturePath, manager: loader.manager, textureLoader: loader.textureLoader, crossOrigin: loader.crossOrigin,
     withCredentials: loader.withCredentials, requestHeader: Object.freeze({ ...headers }),
     adapters: Object.freeze(adapterRecord), stencilFactories: Object.freeze(resourceMode === 'native' ? Object.create(null) : stencilRecord),

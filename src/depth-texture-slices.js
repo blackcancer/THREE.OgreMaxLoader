@@ -20,6 +20,27 @@ export function createRenderDepthTexture(width, height, stencil) {
 }
 
 /**
+ * Verify a newly attached native PF_DEPTH texture before rendering. Unsized
+ * WebGL1 depth may exceed the requested precision. WebGL2 uses sized depth16
+ * or depth24/stencil8. The caller retains the allocation identity only after
+ * this check succeeds, allowing a corrected bind to retry the same target.
+ * @param {THREE.WebGLRenderer} renderer - Renderer with the depth target bound.
+ * @param {boolean} stencil - Whether stencil shares the depth attachment.
+ * @returns {void}
+ * @throws {OgreMaxError} E_UNSUPPORTED for an incomplete or mismatched buffer.
+ * @internal
+ */
+export function checkDepthStorage(renderer, stencil) {
+  const gl = renderer.getContext();
+  check(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
+    'Depth capture framebuffer is incomplete', 'E_UNSUPPORTED');
+  const depth = gl.getParameter(gl.DEPTH_BITS), required = stencil ? 24 : 16;
+  check((renderer.capabilities.isWebGL2 ? depth === required : depth >= required) &&
+    (!stencil || gl.getParameter(gl.STENCIL_BITS) === 8),
+    'PF_DEPTH attachment precision does not match the scene', 'E_UNSUPPORTED');
+}
+
+/**
  * Native depth capture plus scalar publication for XML cube/volume PF_DEPTH.
  * r160 cannot attach a cube depth texture and WebGL does not provide depth-format
  * volume storage. Each face/layer therefore retains an independent native 2D
@@ -119,9 +140,7 @@ void main() { gl_FragColor = vec4(texture2D(depthSource, depthUV).r, 0.0, 0.0, 1
     check(depth, 'Depth capture requires initialized renderer storage', 'E_RUNTIME');
     state.deviceTextures ??= new WeakMap();
     if (state.deviceTextures.get(renderer) !== depth) {
-      const gl = renderer.getContext();
-      check(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
-        'Depth capture framebuffer is incomplete', 'E_UNSUPPORTED');
+      checkDepthStorage(renderer, this.stencil);
       state.deviceTextures.set(renderer, depth);
       state.fresh = true;
     }

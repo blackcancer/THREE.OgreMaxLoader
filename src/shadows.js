@@ -1,3 +1,4 @@
+import { sourceShadowSize } from './source-render-system.js';
 import { orderSceneLights, shadowDistanceKey } from './light-order.js';
 import { hasVolumeLayer } from './texture-layers.js';
 import { bindOptimalPlane, checkedPlane, scenePlane } from './scene-planes.js';
@@ -760,8 +761,10 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
   }
   if (!node) return;
   if (!prevalidated) validateEnvironmentXML(node, context);
-  const { technique, size, count, offset, fadeStart, fadeEnd, casterName, receiverName,
+  const { technique, size: requestedSize, count, offset, fadeStart, fadeEnd, casterName, receiverName,
     farDistance: specifiedFarDistance } = shadowTextureDescription(node);
+  const size = technique.startsWith('texture')
+    ? sourceShadowSize(requestedSize, context.configuration?.sourceRenderSystem) : requestedSize;
   let settings = shadowCameraDescription();
   for (const setup of children(node, 'shadowCameraSetup')) {
     settings = shadowCameraDescription(setup, context);

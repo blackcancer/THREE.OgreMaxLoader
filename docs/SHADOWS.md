@@ -5,6 +5,22 @@ are now integrated, together with PSSM split projections, atlas drawing and
 receiver selection. Texture-shadow storage now follows the recovered reader's
 depth or luminance choice. See the [current source inventory](XML-COVERAGE.md#source-boundary).
 
+## Source shadow texture size
+
+The [OgreMax texture-shadow reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2341-L2372)
+applies source capabilities after reading the last effective `shadowTextures`
+size. Configure [sourceRenderSystem](PIXEL-FORMATS.md#source-render-windows)
+before loading a scene that relies on historical device limits.
+
+1. With `hardwareRenderToTexture: false`, cap the requested size at the
+   shorter side of the **last** window. The reader overwrites this limit
+   during traversal. Without windows the limit is 4096.
+2. With `nonPowerOfTwoTextures: false`, keep an exact power of two or
+   [round down](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxUtilities.cpp#L1054-L1080).
+3. Use the resulting size for projection fitting, map dimensions and atlas
+   limits in both the main view and XML render textures. The destination
+   renderer still checks its own texture, viewport and renderbuffer limits.
+
 ## Line and point texture shadows
 
 The [OGRE 1.8.1 receiver queue](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreSceneManager.cpp#L2842)

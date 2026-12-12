@@ -535,8 +535,9 @@ default to zero as in OgreMax `LoadColor`.
   DotScene takes the first such colour, matching its scene background.
   It does not inherit a later `scene.background` change or the renderer's clear
   colour. An explicit target `<backgroundColor>` overrides the snapshot.
-- Empty `textureType` and `pixelFormat` select the default 2D and A8R8G8B8
-  viewport configuration.
+- Empty `textureType` selects 2D. Empty or absent `pixelFormat` selects
+  A8R8G8B8 unless the [source window rule](PIXEL-FORMATS.md#source-render-windows)
+  selects A4R4G4B4.
 - Colour clears use linear XML RGB and separate alpha after each framebuffer
   bind. A normalized attachment clamps its channels. Float attachments retain
   values outside [0,1] within their storage precision. RGB does not use the

@@ -85,6 +85,36 @@ function alternateStorage(entry, type, replacement) {
 }
 
 /**
+ * Verify the selected storage on each new native colour allocation.
+ * WebGL1 only exposes component sizes on the bound draw framebuffer.
+ * WebGL2 also exposes normalized, integer and floating component classes.
+ * A cube or volume shares a single sized allocation across all faces/layers.
+ * @param {WebGLRenderingContext|WebGL2RenderingContext} gl - Active draw context.
+ * @param {object} entry - Declared XML colour target.
+ * @param {object} plan - Device storage for this renderer.
+ * @returns {void}
+ * @throws {OgreMaxError} E_UNSUPPORTED when precision or channel type differs.
+ * @internal
+ */
+function checkColourStorage(gl, entry, plan) {
+  const { type, format } = plan;
+  const webgl2 = gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE !== undefined;
+  const width = type === THREE.HalfFloatType ? 16 : type === THREE.UnsignedByteType ? 8 : 32;
+  const channels = format === THREE.RedFormat ? 1 : format === THREE.RGFormat ? 2 : 4;
+  const bits = type === THREE.UnsignedShort4444Type ? [4, 4, 4, 4]
+    : type === THREE.UnsignedShort5551Type ? [5, 5, 5, 1]
+      : Array.from({ length: 4 }, (_, index) => index < channels ? width : 0);
+  const parameter = name => gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl[name]);
+  const sizes = ['RED', 'GREEN', 'BLUE', 'ALPHA'].map(channel => webgl2
+    ? parameter('FRAMEBUFFER_ATTACHMENT_' + channel + '_SIZE') : gl.getParameter(gl[channel + '_BITS']));
+  const component = type === THREE.UnsignedIntType ? gl.UNSIGNED_INT
+    : type === THREE.FloatType || type === THREE.HalfFloatType ? gl.FLOAT : gl.UNSIGNED_NORMALIZED;
+  check(bits.every((expected, index) => expected === sizes[index]) &&
+    (!webgl2 || parameter('FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE') === component),
+    entry.sourceFormat + ' requires the selected RGBA channel sizes ' + bits.join('/'), 'E_UNSUPPORTED');
+}
+
+/**
  * Bind one named render target with its preflighted storage on this renderer.
  * Three.js r160 associates native textures with the texture object per renderer
  * and reads format/type when allocating. Expose the planned values during the
@@ -133,6 +163,7 @@ export function bindRenderTexture(renderer, entry, face) {
     const gl = renderer.getContext();
     check(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
       'Render texture framebuffer is incomplete for selected device storage', 'E_UNSUPPORTED');
+    checkColourStorage(gl, entry, plan);
     const initialized = plan.replacement || changed ? new Set() : undefined;
     state = { native, type: plan.type, format: plan.format, initialized };
     entry.deviceAllocations.set(renderer, state);

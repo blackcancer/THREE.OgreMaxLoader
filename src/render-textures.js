@@ -21,7 +21,7 @@ import { prepareSchemeRuntime } from './scheme-runtime.js';
 import { captureSchemeShadows, withTextureShadowView } from './shadows.js';
 import { renderOgreSceneViewport } from './scene-renderer.js';
 import { assertStencilOutput, withStencilSource } from './stencil-context.js';
-import { createRenderDepthTexture, DepthTextureSlices } from './depth-texture-slices.js';
+import { checkDepthStorage, createRenderDepthTexture, DepthTextureSlices } from './depth-texture-slices.js';
 import { ColourTextureSlices } from './colour-texture-slices.js';
 import { pixelStorage } from './pixel-storage.js';
 import { bindRenderTexture, resolveRenderTextureStorage, VolumeDepthHistory, withRenderTextureDraw } from './render-texture-device.js';
@@ -164,7 +164,7 @@ export function readRenderTextureValues(node, context) {
     names.add(name);
     const width = integer(source, 'width', 512), height = integer(source, 'height', 512), depth = integer(source, 'depth', 1);
     const kind = (attr(source, 'textureType') || '2d').toLowerCase();
-    const format = attr(source, 'pixelFormat') || 'PF_A8R8G8B8';
+    const format = attr(source, 'pixelFormat') || context.configuration?.sourceRenderSystem?.pixelFormat || 'PF_A8R8G8B8';
     const isDepth = format.toUpperCase().replace(/^PF_/, '') === 'DEPTH';
     check(['1d', '2d', '3d', 'cubic'].includes(kind), `Invalid render texture type ${kind}`);
     // WebGL dimensions enter signed GLsizei, independently of device maxima.
@@ -213,7 +213,8 @@ export function readRenderTextureValues(node, context) {
  * @param {object} entry - XML target identity and live native target.
  * @returns {void}
  * @throws {OgreMaxError} E_RANGE for dimensions outside limits, E_UNSUPPORTED
- * for a volume target on a known WebGL1 renderer, E_RUNTIME for invalid raster limit responses.
+ * for a volume target on a known WebGL1 renderer, E_RUNTIME for changed native
+ * storage declarations or invalid raster limit responses.
  * @internal
  */
 export function validateRenderTextureDevice(renderer, entry) {
@@ -228,6 +229,16 @@ export function validateRenderTextureDevice(renderer, entry) {
   check(!volume || capabilities?.isWebGL2 !== false, 'Volume render textures require WebGL2', 'E_UNSUPPORTED');
   if (entry.isDepth && capabilities?.isWebGL2 === false && renderer.extensions?.has) {
     check(renderer.extensions.has('WEBGL_depth_texture'), 'PF_DEPTH requires WEBGL_depth_texture on WebGL1', 'E_UNSUPPORTED');
+  }
+  if (entry.isDepth && !entry.convertedDepth) {
+    check(target.depthBuffer && target.depthTexture === entry.texture && entry.texture?.isDepthTexture &&
+      entry.texture.type === (entry.stencil ? THREE.UnsignedInt248Type : THREE.UnsignedShortType) &&
+      entry.texture.format === (entry.stencil ? THREE.DepthStencilFormat : THREE.DepthFormat),
+    'Native PF_DEPTH requires its original depth texture and format', 'E_RUNTIME');
+  } else if (!entry.isDepth && !entry.colourSlices && entry.type !== undefined) {
+    check(target.texture.type === entry.type && target.texture.format === entry.format &&
+      target.texture.colorSpace === THREE.NoColorSpace && target.texture.internalFormat === null,
+    'Native XML colour storage no longer matches the requested linear format', 'E_RUNTIME');
   }
   const plan = resolveRenderTextureStorage(renderer, entry);
   const gl = renderer.getContext?.();
@@ -409,8 +420,9 @@ export class RenderTextures {
         description.captureStorage, description.formatPolicy, description.type) : undefined;
       const volumeDepth = kind === '3d' && !description.clear && !convertedDepth && !convertedColour
         ? new VolumeDepthHistory(target) : undefined;
-      const deviceStorage = [THREE.FloatType, THREE.HalfFloatType].includes(description.type);
+      const deviceStorage = !isDepth || convertedDepth;
       this.entries.set(name, { ...description, target, texture, depthSlices, colourSlices, volumeDepth, projection: new THREE.Matrix4(),
+        depthAllocations: deviceStorage ? undefined : new WeakMap(),
         devicePlans: deviceStorage ? new WeakMap() : undefined, deviceAllocations: deviceStorage ? new WeakMap() : undefined,
         reportedReplacements: new WeakMap(), diagnostics: context.diagnostics });
     }
@@ -740,6 +752,14 @@ export class RenderTextures {
         let initialized;
         if (capture) renderer.setRenderTarget(drawTarget);
         else initialized = bindRenderTexture(renderer, entry, face);
+        if (entry.depthAllocations && renderer.isWebGLRenderer) {
+          const native = renderer.properties.get(entry.texture).__webglTexture;
+          check(native, 'PF_DEPTH requires an initialized depth texture', 'E_RUNTIME');
+          if (entry.depthAllocations.get(renderer) !== native) {
+            checkDepthStorage(renderer, entry.stencil);
+            entry.depthAllocations.set(renderer, native);
+          }
+        }
         if (capture && entry.colourSlices) entry.colourSlices.prepare(renderer, capture, entry.target);
         if (capture && entry.depthSlices) entry.depthSlices.prepare(renderer, capture);
         const renderSlice = () => {

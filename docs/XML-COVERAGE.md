@@ -519,6 +519,13 @@ other historical element or attribute names absent from the newer tables.
 This comparison concerns vocabulary. The optional schema selector retains
 the distinct order, enumeration and cardinality rules.
 
+## Source renderer compatibility
+
+[Source window defaults](PIXEL-FORMATS.md#source-render-windows) govern the
+implicit colour format across all target shapes. [Shadow resolution](SHADOWS.md#source-shadow-texture-size)
+uses the same immutable window snapshot and independent OGRE capabilities.
+Device validation covers the actual allocation of colour and depth publications.
+
 ## Remaining V2 blockers
 
 [Live plane equations](PLANES.md#live-reflection-and-shadow-equations)

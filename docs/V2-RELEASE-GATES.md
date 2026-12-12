@@ -1,5 +1,18 @@
 # V2.0.0 release gates
 
+Temporary source-window probes on 2026-12-12 compared all 65,535 legal
+shadow sizes across 12 capability and window combinations. Another 152
+checks covered malformed settings, snapshots, effective sizes and device
+limits. Chromium and Firefox each passed 1,680 WebGL1 and 2,310 WebGL2
+packed or byte colour checks, including explicit overrides and resize.
+Each browser also passed 378 allocation rejection, restoration and retry
+checks and 664 depth comparisons across six contexts. The independent
+stencil cubemap reference uses the OGRE far-zero depth row. The 192
+shadow scenes across both browsers and APIs compared main and secondary
+views for a 254-pixel request capped at 84 then reduced to 64.
+[Source windows](PIXEL-FORMATS.md#source-render-windows)
+[Shadow size](SHADOWS.md#source-shadow-texture-size)
+
 On 2026-12-12 temporary [mesh alias](MESH-XML-INVENTORY.md#submesh-texture-aliases)
 probes passed 160 checks per browser and WebGL version in Chromium and
 Firefox. The probes compared Canvas and typed RGBA pixels for one or two

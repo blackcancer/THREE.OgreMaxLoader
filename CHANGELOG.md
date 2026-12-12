@@ -9,6 +9,10 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Reproduce source window colour depth and shadow resolution rules through
+  `sourceRenderSystem`. Check the actual precision of newly allocated XML
+  render textures, including depth captures and packed 16-bit colour.
+
 ## [2.0.0-alpha.5] – 2026-12-12
 
 Private development build. Stable release qualification is still open.

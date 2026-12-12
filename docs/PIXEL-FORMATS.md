@@ -1,7 +1,41 @@
 # XML render-texture pixel formats
 
-Development state: 2026-10-07, private `2.0.0-alpha.1`, Three.js r160/WebGL2.
-This is a device-policy contract, not proof of final V2 release compliance.
+Development state on 2026-12-12 with Three.js r160 on WebGL1 and WebGL2.
+
+## Source render windows
+
+The [OgreMax scene reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1586-L1609)
+starts at 32 bits and takes the minimum colour depth of every source window.
+Exactly 16 selects A4R4G4B4. Other results select A8R8G8B8. This applies to
+[missing and empty values](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxUtilities.cpp#L973-L977).
+Explicit XML formats always take priority.
+
+```js
+loader.sourceRenderSystem = {
+  windows: [
+    { width: 1280, height: 720, colourDepth: 16 },
+    { width: 800, height: 600, colourDepth: 32 }
+  ],
+  hardwareRenderToTexture: false,
+  nonPowerOfTwoTextures: false
+};
+const scene = await loader.load('room.scene');
+```
+
+The example selects RGBA4 for unnamed formats and limits a 1024-pixel
+[shadow texture](SHADOWS.md#source-shadow-texture-size) to 512 pixels.
+The default settings use no windows and both capabilities enabled.
+Both dimensions are optional together for hardware RTT. Depth defaults to
+32 bits. Values are snapshotted at load or parse entry. No browser display
+query or extra XML field is required.
+
+The loader verifies colour component sizes on each new native allocation
+per renderer. WebGL2 also exposes the component class. This covers direct
+draw buffers and the selected published view after conversion. For PF_DEPTH
+the loader verifies the depth attachment on direct targets and private
+captures. Invalid native declarations fail during preflight. An incomplete
+or mismatched allocation fails with `E_UNSUPPORTED` before drawing into
+that buffer. Corrected allocations can retry. Earlier passes may have run.
 
 ## Native storage and explicit conversion
 
