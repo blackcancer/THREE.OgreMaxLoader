@@ -711,6 +711,23 @@ function snapshotSceneQuery(query) {
 }
 
 /**
+ * Inspect the most recent accepted endpoints of one tracked portal. The
+ * returned record is detached. An antiportal has no destination. No provider
+ * is invoked. Removed IDs stop resolving after the next successful selection.
+ * @param {THREE.Scene} scene - Owner of the PCZ scene manager.
+ * @param {string|number} id - Explicit portal ID or unnamed provider slot.
+ * @returns {{from:string,to:(string|undefined),enabled:boolean,anti:boolean}|undefined}
+ * Current connection or undefined when tracking is off or this ID is absent.
+ * @throws {OgreMaxError} E_RUNTIME after the scene has been unloaded.
+ */
+export function getOgrePortalConnection(scene, id) {
+  return withResourceLifecycle(scene, () => {
+    const link = portalConfiguration(scene)?.transfers?.get(id)?.link;
+    if (link) return { from: link.from, to: link.to, enabled: link.enabled, anti: link.anti };
+  });
+}
+
+/**
  * Read the last accepted zone assignment without invoking the factory or
  * advancing movement. A managed view, zoned query or intersection query
  * must first observe the object with portalZones.trackMotion enabled.

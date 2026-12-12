@@ -1,4 +1,5 @@
 import { compareOgreNames } from './light-order.js';
+import { transferPortals } from './portal-transfers.js';
 import { trackPortalMotion } from './portal-motion.js';
 import { lightSelectionRange, targetLightDirection } from './light-direction.js';
 import * as THREE from 'three';
@@ -156,6 +157,7 @@ export function portalZoneAt(config, scene, point) {
  * @param {Map|Function} [definition.enclosures] - Zone to world Box3 map or synchronous
  * (scene, camera) provider. Required when zoneOf is omitted.
  * @param {string} [definition.skyZone] - Zone whose visibility enables XML skies.
+ * @param {boolean} [definition.trackPortals=false] - Transfer moving openings between zones.
  * @param {boolean} [definition.trackMotion=false] - Track home transitions and automatic visitors.
  * @param {boolean} [definition.filterLights=false] - Apply PCZ light propagation and frustum selection.
  * @returns {object} Per-scene traversal configuration.
@@ -166,13 +168,15 @@ export function preparePortalZones(definition) {
   const { zones: names, defaultZone, zoneOf, portals, skyZone, enclosures } = definition ?? {};
   check(Array.isArray(names) && Array.from(names).every(zoneName) && new Set(names).size === names.length &&
     names.includes(defaultZone) && (typeof zoneOf === 'function' || (zoneOf === undefined && enclosures !== undefined)), 'Invalid PCZ zones or membership callback', 'E_FACTORY');
-  const { trackMotion = false, filterLights = false } = definition;
-  check(typeof trackMotion === 'boolean' && typeof filterLights === 'boolean', 'Invalid PCZ motion or lighting policy', 'E_FACTORY');
+  const { trackMotion = false, trackPortals = false, filterLights = false } = definition;
+  check(typeof trackMotion === 'boolean' && typeof trackPortals === 'boolean' && typeof filterLights === 'boolean',
+    'Invalid PCZ motion or lighting policy', 'E_FACTORY');
   const zones = new Set(names);
   check(skyZone === undefined || zones.has(skyZone), 'Unknown PCZ sky zone', 'E_FACTORY');
   const boxes = typeof enclosures === 'function' ? enclosures : readEnclosures(enclosures === undefined ? new Map() : enclosures, zones);
   const links = typeof portals === 'function' ? portals : readLinks(portals, zones);
-  return { zones, defaultZone, zoneOf, links, filterLights, skyZone, enclosures: boxes, history: trackMotion ? new WeakMap() : undefined };
+  return { zones, defaultZone, zoneOf, links, filterLights, skyZone, enclosures: boxes,
+    transfers: trackPortals ? new Map() : undefined, history: trackMotion ? new WeakMap() : undefined };
 }
 
 /**
@@ -325,17 +329,21 @@ function invoke(provider, ...args) {
 /**
  * Snapshot live connections once per query or view. Zone membership callbacks
  * supply home first and any visiting zones afterwards. Camera-less operations
- * pass undefined to the dynamic portal provider.
+ * pass undefined to the dynamic portal provider. Tracked links are applied
+ * before object movement and committed together after membership validation.
+ * A nested successful selection invalidates the outer transfer snapshot.
  * @param {object} config - Prepared PCZ manager.
  * @param {THREE.Scene} scene - Current imported graph.
  * @param {THREE.Camera} [camera] - Active view, absent for spatial queries.
  * @param {boolean} [allHomes=false] - Read home-only assignments without crossing links or advancing history.
  * @returns {{graph:Map,membership:Function,commit:Function,boxes:Map}} Validated view of links, enclosures and membership.
- * @throws {OgreMaxError} E_FACTORY for invalid live connections or assignments.
+ * @throws {OgreMaxError} E_FACTORY for invalid live connections or assignments,
+ * E_RUNTIME for stale nested transfers, E_RANGE for source radius overflow.
  * @internal
  */
 function topology(config, scene, camera, allHomes = false) {
   const { zones, defaultZone, zoneOf, links } = config;
+  const priorTransfers = config.transfers;
   const boxes = currentBoxes(config, scene, camera);
   const graph = new Map(Array.from(zones.keys(), key => [key, { links: [], members: [] }]));
   const pending = new Map(), snapshots = new Map();
@@ -362,11 +370,16 @@ function topology(config, scene, camera, allHomes = false) {
     return result;
   };
   const values = allHomes ? [] : typeof links === 'function' ? readLinks(invoke(links, scene, camera), zones) : links;
-  for (const link of values) {
+  const transfers = !allHomes && priorTransfers ? transferPortals(zones, values, priorTransfers) : undefined;
+  for (const link of transfers ? Array.from(transfers.values(), state => state.link) : values) {
     graph.get(link.from).links.push(link);
     if (config.history && link.face) snapshots.set(link.id, link);
   }
   const commit = () => {
+    if (transfers) {
+      check(priorTransfers === config.transfers, 'PCZ topology changed during selection', 'E_RUNTIME');
+      config.transfers = transfers;
+    }
     for (const [object, state] of pending) config.history.set(object, state);
   };
   return { graph, membership, commit, boxes };

@@ -1,5 +1,15 @@
 # V2.0.0 release gates
 
+On 2026-12-12 temporary [portal transfer](SCENE-MANAGERS.md#moving-portals)
+checks covered 3,342 Node assertions and 1,280 checks per browser and WebGL
+version in Chromium and Firefox. The probes exercised transferred homes
+and destinations, antiportal occlusion, light selection, query traversal,
+provider failures, nested selection and unload. Additional [DotScene octree
+material](ADAPTERS.md#dotscene-octree-binary) probes covered 100 Node checks
+and 648 checks per browser and WebGL version. These fixtures use application
+topology and synthetic converter XML. Populated OgreMax spatial exports
+remain unverified.
+
 Temporary source-window probes on 2026-12-12 compared all 65,535 legal
 shadow sizes across 12 capability and window combinations. Another 152
 checks covered malformed settings, snapshots, effective sizes and device

@@ -19,7 +19,7 @@ export { applyOgreRectLighting } from './src/rect-light.js';
 export { applyOgreNativeSpotLighting } from './src/native-spot.js';
 export { bindOgreCustomParameters } from './src/custom-parameters.js';
 export { getOgreBatchInstance } from './src/batch-bounds.js';
-export { OgreQueryType, queryOgreScene, getOgreQueryBounds, getOgreZoneMembership, findOgreZoneForPoint } from './src/scene-queries.js';
+export { OgreQueryType, queryOgreScene, getOgreQueryBounds, getOgreZoneMembership, getOgrePortalConnection, findOgreZoneForPoint } from './src/scene-queries.js';
 import { markModelChild } from './src/object-names.js';
 export { getOgreMovablePlane, getOgreShadowOptimalPlane } from './src/scene-planes.js';
 export { getOgreObjectByName } from './src/object-names.js';
@@ -409,7 +409,9 @@ export class OgreMaxLoader extends THREE.Loader {
    * receives the binFile as reference and a detached source record with flat
    * nodes and meshes tables. Return {geometries, materials?} in octMesh
    * order, using world-space BufferGeometry in XML units. Missing material
-   * slots resolve by octMaterial name through the active material library.
+   * slots resolve by octMaterial name through the active material library,
+   * materialFiles and the scene companion script, in that order. Supplied
+   * material overrides bypass script resolution for their own slots.
    * The adapter can use readBinary(reference) and texture(name).
    * Object adapters return fresh owned Object3D graphs (optionally {object, update}).
    * Root BspSceneManager terrain requests include sceneManager, reference and
@@ -485,7 +487,11 @@ export class OgreMaxLoader extends THREE.Loader {
    * with outward=false. Read the last assignment with getOgreZoneMembership.
    * Set portalZones.filterLights to true to select point, spot and directional
    * lights through reachable zones per view. Supply a single home per light.
-   * Both options default to false.
+   * Set portalZones.trackPortals to true for moving doors and antiportals
+   * that traverse larger openings. Stable link IDs retain the last derived
+   * home and destination while the supplied endpoints stay unchanged.
+   * Inspect the accepted result with getOgrePortalConnection(scene, id).
+   * All three options default to false.
    * @type {Map<string,function(object):THREE.Scene|object>}
    */
   sceneManagerFactories = new Map();
@@ -1260,7 +1266,10 @@ export class OgreMaxLoader extends THREE.Loader {
     if (sidecar) bindUserDataCompanion(model ?? data.root, sidecar, imported, data.externalItems);
     for (const { parent } of data.models) inheritModelData(parent);
     for (const declaration of structure.root.spatialDeclarations) {
-      if (declaration.mode === 'dotscene') await installDotSceneOctree(declaration, data.sourceFrame, url, context);
+      if (declaration.mode === 'dotscene') {
+        await installDotSceneOctree(declaration, data.sourceFrame, url, context,
+          names => this._requireMaterials(names, url, context));
+      }
     }
     const externalUpdates = [];
     for (const entry of data.externalObjects) {

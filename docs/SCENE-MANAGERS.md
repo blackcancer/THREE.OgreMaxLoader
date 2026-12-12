@@ -314,6 +314,52 @@ visiting objects, disjoint enclosures and invalid providers. The combined zone, 
 both projections. These include the 8,064 sky checks. They use factory
 topology and do not establish an exporter-specific XML grammar.
 
+### Moving portals
+
+A factory can supply a moving doorway and a second, larger opening. Set
+`trackPortals: true` to let a smaller door cross into another room. This
+setting is independent of object motion and light filtering. It defaults
+to false so applications that manage both endpoints can keep doing so.
+
+```js
+const portalZones = {
+  zones: ['hall', 'lift', 'gallery'],
+  defaultZone: 'hall',
+  trackPortals: true,
+  zoneOf: object => object.userData.room,
+  portals: () => [
+    { id: 'entrance', from: 'hall', to: 'gallery', corners: galleryCorners },
+    { id: 'lift-door', from: 'hall', to: 'lift', corners: liftCorners() }
+  ]
+};
+```
+
+Pass this record alongside the scene in the PCZ factory result. The first
+observation establishes positions. If the moving door passes from the front
+to the back of the larger entrance, its home becomes `gallery`. A smaller
+opening can also change destination by crossing a larger opening inside its
+target zone. Antiportals can change home but never act as transport links.
+Only a strictly larger enabled opening can transport a link. Quad crossings
+test both swept capsules and the previous and current planes. Box and sphere
+links test current containment with the same `outward` convention as movables.
+
+After a managed view, zoned query or intersection query, inspect
+`getOgrePortalConnection(scene, 'lift-door')`. It returns a detached
+`{from, to, enabled, anti}` record or undefined for an unobserved, removed
+or untracked link. An antiportal has no destination. Unnamed links use
+their zero-based provider position. Stable IDs preserve transfer order across
+provider reordering. Changing a supplied endpoint, shape family or role
+resets tracking for that ID. A failed membership selection keeps the last
+accepted state. A newer nested selection takes priority and a stale outer
+commit fails with `E_RUNTIME`.
+
+The [OGRE 1.7.4 PCZ source](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz)
+defines zone traversal in OgrePCZSceneManager.cpp lines 540–566, transfers
+in OgreDefaultZone.cpp lines 272–399 and crossing tests in OgrePortalBase.cpp
+lines 781–868. The Three.js provider supplies world shapes. The loader
+detects movement from successive observations because it has no source
+PCZSceneNode dirty flag. These runtime rules introduce no XML elements.
+
 ### Motion and lighting
 
 Both options on `portalZones` default to false. The application supplies the
@@ -467,9 +513,9 @@ and [OGRE 1.7 batch instances](SCENE-QUERIES.md#ogre-17-batch-instances).
 
 No octree XML field grammar is invented by this runtime index. The published
 reader's octree/portal functions are unfinished, and complete exporter grammar
-remains to establish. Open runtime work includes moving portal topology between zones,
-custom factory registration and broader
-combinations of terrain/BSP rendering and shadow-caster culling. BSP shader,
+remains to establish. [Moving portals](#moving-portals) use supplied connections.
+Broader combinations of terrain/BSP rendering and shadow-caster culling
+still need qualification. BSP shader,
 patch, lightmap and sky conversion belong to the binary-resource adapter.
 
 OGRE 1.7.4's `PCZSceneManager` factory requires a separate `init()` call to
@@ -528,7 +574,8 @@ decoded draw in the source world frame and applies axis and unit conversion
 once. Node bounds are retained as descriptors. No local-origin convention
 or binary byte layout is inferred. Each mesh carries ogreOctreeMesh and
 ogreOctreeNode indices in userData. Native geometry bounds drive scene
-queries and frustum culling. See the [binary adapter](ADAPTERS.md#dotscene-octree-binary).
+queries and frustum culling. Missing material overrides use the same named
+script mappings and scene companion as other scene draws. See the [binary adapter](ADAPTERS.md#dotscene-octree-binary).
 
 Development checks on 2026-12-12 used synthetic XML and a 72-byte test
 companion served over HTTP. Two triangles at distinct offsets and with

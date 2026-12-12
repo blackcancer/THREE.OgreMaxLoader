@@ -14,7 +14,7 @@ import { ogreCameraWorldPosition } from './camera.js';
  * @returns {boolean} Whether the swept segments approach within the radius.
  * @internal
  */
-function sweptContact(a, b, c, d, radius) {
+export function sweptContact(a, b, c, d, radius) {
   const u = b.clone().sub(a), v = d.clone().sub(c), w = a.clone().sub(c);
   const uu = u.lengthSq(), vv = v.lengthSq(), uv = u.dot(v), uw = u.dot(w), vw = v.dot(w);
   const det = u.clone().cross(v).lengthSq();

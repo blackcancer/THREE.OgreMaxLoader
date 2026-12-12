@@ -310,6 +310,11 @@ movable's own home and traverses links touched by its box. Visitors count
 in reachable zones. Repeated paths do not duplicate results. Antiportals
 affect rendering only. Masks, distance sorting and result limits still apply.
 
+With [`trackPortals`](SCENE-MANAGERS.md#moving-portals), zoned queries and
+intersections apply pending portal transfers before assigning objects. Use
+`getOgrePortalConnection(scene, id)` to read the accepted endpoints. The
+inspection call never invokes a provider or changes the history.
+
 With `trackMotion`, zoned queries and intersection queries update assignments
 for participating owners. Unzoned ray, box, sphere and volume searches skip
 link traversal and motion updates. With enclosures, they still read home assignments. Use `getOgreZoneMembership(scene, owner)` to read the last

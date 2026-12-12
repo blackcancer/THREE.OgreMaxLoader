@@ -564,6 +564,11 @@ vertex count and three indices or unindexed vertices per triangle. Use
 unsigned integer indices, full draw ranges and finite attributes. The optional
 materials array has the same length and order as geometries. Null or omitted
 material entries use the octMaterial name in the loader's material library.
+Missing names follow `materialFiles` and the scene companion script. Only
+unresolved slots enter this lookup. For example, a material supplied at
+index one bypasses a mapping for that slot. The loader validates all geometry
+and material slots before requesting these scripts. Binary16 attributes must
+be finite, including UVs and colours. Binary16 index attributes are rejected.
 A decoder may use request.texture for the optional texture and return its own
 material. Use request.own for allocations made before a possible rejection,
 and request.borrow for resources shared by the application.

@@ -9,6 +9,12 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Transfer moving PCZ portals and antiportals between zones with the optional
+  `trackPortals` setting. Inspect accepted endpoints with `getOgrePortalConnection`.
+- Resolve DotScene octree material slots through the scene library, mapped
+  scripts and the scene companion. Validate all decoder slots before requesting
+  missing scripts and reject nonfinite binary16 attributes.
+
 - Reproduce source window colour depth and shadow resolution rules through
   `sourceRenderSystem`. Check the actual precision of newly allocated XML
   render textures, including depth captures and packed 16-bit colour.

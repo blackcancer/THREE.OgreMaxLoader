@@ -671,6 +671,10 @@ and isolated draw order for nested views and all four XML target shapes.
    SDK BSP. [PCZ traversal](SCENE-MANAGERS.md#portal-connected-zones)
    now consumes explicit application topology for managed views and queries.
    Motion, visitor assignments, light propagation and sky zones are opt-in.
+   [Moving portal transfers](SCENE-MANAGERS.md#moving-portals) apply to
+   directed connections and antiportals supplied by the PCZ factory.
+   [DotScene octree slots](ADAPTERS.md#dotscene-octree-binary) resolve
+   missing materials after binary geometry validation.
    [Enclosures and sky selection](SCENE-MANAGERS.md#enclosures-and-sky-selection)
    cover automatic initial membership and dynamic world boxes. The shared
    [query filters](SCENE-QUERIES.md#factory-type-bits-and-ordering) support
