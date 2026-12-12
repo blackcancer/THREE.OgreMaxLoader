@@ -9,6 +9,11 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Restore XML shadow publication after WebGL context loss. Isolate shadow
+  atlas clears and preserve caller write masks across render textures.
+- Guard managed unload and resize against stale GPU handles. Add
+  `withOgreRestoredContextCleanup` for caller-owned resources.
+
 ## [2.0.0-alpha.7] – 2026-12-12
 
 Private development build.

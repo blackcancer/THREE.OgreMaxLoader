@@ -1,3 +1,4 @@
+import { protectTargetResize } from './context-recovery.js';
 import * as THREE from 'three';
 import { rasterLimits } from './framebuffer-raster.js';
 import { check } from './xml.js';
@@ -109,6 +110,7 @@ export class ColourTextureSlices {
         minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
         stencilBuffer: this.stencil, generateMipmaps: false
       });
+      protectTargetResize(this.context, target);
       state = { target, fresh: true }; this.slices.set(index, state);
     } else if (state.target.width !== output.width || state.target.height !== output.height) {
       state.fresh = true; state.target.setSize(output.width, output.height);

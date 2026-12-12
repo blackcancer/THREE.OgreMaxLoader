@@ -1,3 +1,4 @@
+import { protectTargetResize } from './context-recovery.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
 import { captureStencilFramebuffer } from './stencil-framebuffer.js';
@@ -60,6 +61,7 @@ export class DepthTextureSlices {
    * @throws {*} Allocation failure after attempting all partial cleanup.
    */
   constructor(context, stencil) {
+    this.context = context;
     this.stencil = stencil; this.slices = new Map(); this.disposed = false;
     context.allocated.add(this);
     try {
@@ -116,6 +118,7 @@ void main() { gl_FragColor = vec4(texture2D(depthSource, depthUV).r, 0.0, 0.0, 1
     if (!state) {
       const depth = createRenderDepthTexture(output.width, output.height, this.stencil);
       const target = new THREE.WebGLRenderTarget(output.width, output.height, { depthTexture: depth, stencilBuffer: this.stencil, generateMipmaps: false });
+      protectTargetResize(this.context, target);
       state = { target, fresh: true }; this.slices.set(index, state);
     } else if (state.target.width !== output.width || state.target.height !== output.height) {
       state.fresh = true; state.target.setSize(output.width, output.height);

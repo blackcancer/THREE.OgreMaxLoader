@@ -33,6 +33,7 @@ export { renderOgreStencilAccumulation } from './src/stencil-accumulation.js';
 export { renderOgreScene } from './src/scene-renderer.js';
 export { getOgreShadowTexture } from './src/shadow-storage.js';
 export { disposeOgreResources } from './src/resource-lifecycle.js';
+export { withOgreRestoredContextCleanup } from './src/context-recovery.js';
 export { OgreMeshAnimationMixer, OgreSkeletonAnimationMixer } from './src/skeleton-mixer.js';
 import { bindResourceLifecycle, installOwnedCallback, withResourceLifecycle } from './src/resource-lifecycle.js';
 import { OgreMaxError, attr, bool, check, child, children, ownedDocumentRoot as documentRoot, integer, number, required } from './src/xml.js';

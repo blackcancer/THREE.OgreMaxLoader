@@ -255,6 +255,17 @@ failure injected while binding the second scalar output, including an
 independent retry of both maps. CPU probes accepted 128 boundary cases and
 rejected 360 malformed cases without file requests.
 
+### Atlas clears and context restoration
+
+[Three.js r160 clears the atlas](https://github.com/mrdoob/three.js/blob/r160/src/renderers/webgl/WebGLShadowMap.js#L80-L162)
+using the current write masks and depth clear value. The loader enables
+colour and depth writes and sets clear depth to one for that native pass.
+An empty caster list therefore removes all previous occlusion. The caller's
+write masks and clear values are restored before the main draw. The
+[restored context](RESOURCE-LIFECYCLE.md#restored-webgl-contexts) receives
+a fresh sampler lookup and reuses the loaded light registrations. The last
+unload restores the current device's original shadow method.
+
 ## Source depth precision
 
 The [2011 OgreMax scene reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2374-L2400)

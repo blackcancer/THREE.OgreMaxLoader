@@ -539,6 +539,13 @@ Device validation covers the actual allocation of colour and depth publications.
 exercise shared scripts, manual RGB and alpha layers, XML mesh references
 and TGA, TIFF and PNG images. [Verification scope](V2-RELEASE-GATES.md#maya-circuits)
 
+## Device recovery
+
+[Browser checks](V2-RELEASE-GATES.md#device-recovery) exercise managed
+context restoration across the XML target formats and uniform and PSSM
+texture shadows. [Application cleanup](RESOURCE-LIFECYCLE.md#restored-webgl-contexts)
+covers borrowed resources separately.
+
 ## Remaining V2 blockers
 
 [Live plane equations](PLANES.md#live-reflection-and-shadow-equations)

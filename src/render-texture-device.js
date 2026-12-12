@@ -191,7 +191,7 @@ export class VolumeDepthHistory {
     this.target = target;
     this.devices = new Map();
     target.addEventListener('dispose', () => {
-      for (const [gl, { buffers }] of this.devices) for (const buffer of buffers.values()) gl.deleteRenderbuffer(buffer);
+      for (const [gl, { buffers }] of this.devices) for (const buffer of buffers.values()) if (gl.isRenderbuffer(buffer)) gl.deleteRenderbuffer(buffer);
       this.devices.clear();
     });
   }
@@ -220,7 +220,7 @@ export class VolumeDepthHistory {
     const internal = target.stencilBuffer ? gl.DEPTH24_STENCIL8 : gl.DEPTH_COMPONENT24;
     let device = this.devices.get(gl);
     if (!device || device.original !== original || device.internal !== internal) {
-      if (device) for (const buffer of device.buffers.values()) gl.deleteRenderbuffer(buffer);
+      if (device) for (const buffer of device.buffers.values()) if (gl.isRenderbuffer(buffer)) gl.deleteRenderbuffer(buffer);
       device = { original, internal, buffers: new Map() };
       this.devices.set(gl, device);
     }

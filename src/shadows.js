@@ -1,3 +1,4 @@
+import { trackRenderDevice, releaseAfterRestore } from './context-recovery.js';
 import { sourceShadowSize } from './source-render-system.js';
 import { orderSceneLights, shadowDistanceKey } from './light-order.js';
 import { hasVolumeLayer } from './texture-layers.js';
@@ -837,6 +838,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
   const configure = (renderer, camera, viewport) => {
     assertResourceAlive(root);
     check(renderer.shadowMap && renderer.capabilities, 'Expected a WebGL renderer');
+    trackRenderDevice(context, renderer);
     check(size <= renderer.capabilities.maxTextureSize, 'Shadow texture exceeds device limit', 'E_RANGE');
     const textureTechnique = technique.startsWith('texture'), lights = [];
     root.traverse(object => {
@@ -1210,7 +1212,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
       const shadow = object.shadow;
       const extent = shadow.getFrameExtents();
       if (shadow.map && (shadow.map.width !== size * extent.x || shadow.map.height !== size * extent.y)) {
-        shadow.map.setSize(size * extent.x, size * extent.y);
+        releaseAfterRestore(context, () => shadow.map.setSize(size * extent.x, size * extent.y), false);
       }
       shadow.mapSize.set(size, size);
       shadow.needsUpdate = true;

@@ -1,5 +1,41 @@
 # V2.0.0 release gates
 
+## Device recovery
+
+Temporary checks on 2026-12-12 used the browser's
+[WEBGL_lose_context extension](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_lose_context/restoreContext)
+and the same loaded objects before and after restoration. The checks run
+on Chromium and Firefox, with separate WebGL1 and WebGL2 contexts.
+
+| Scenario | WebGL1 checks per browser | WebGL2 checks per browser |
+| --- | ---: | ---: |
+| Two restorations with two XML targets and indexed samplers, write masks and unload | 978 | 1,374 |
+| Automatic shadow recovery, uniforms and three PSSM splits, managed teardown | 581 | 581 |
+| Two recovery cycles with skinned cutout casters and borrowed texture cleanup | 117 | 117 |
+| Empty atlas after caster removal with writes disabled and three clear depths | 108 | 108 |
+| Retry after callback failure and suspended XML target updates | 264 | 264 |
+| Lost-device calls, unloading before redraw, partial and full unload | 12 | 12 |
+| Live volume target resize immediately after restoration | — | 12 |
+
+The format checks use 36 names on WebGL1 across 1D, 2D and cube targets.
+WebGL2 covers 38 names including packed unsigned output and adds volume
+targets. WebGL1 A8 and BYTE_A use the previously documented RGBA alternative,
+so clear alpha stays one when only red varies. The initial temporary probe
+assumed WebGL2 alpha routing and failed 18 samples per WebGL1 browser. The
+repeat checked the separate device contracts with the same XML.
+
+The 72 shadow configurations per device combine directional, spot and
+point lights, two projections, additive and modulative techniques, two
+camera setups and three scalar formats. Each compares 225 red-channel
+samples with and without a caster, in both the main view and an XML target,
+before and after one restoration. A visible difference is required in both
+views. Device recovery establishes repeatability within the same browser.
+It does not establish parity with desktop OGRE or qualify other GPU drivers.
+
+[Texture recovery](RENDER-TEXTURES.md#device-restoration) ·
+[Shadow lifecycle](SHADOWS.md#atlas-clears-and-context-restoration) ·
+[Disposal boundaries](RESOURCE-LIFECYCLE.md#restored-webgl-contexts)
+
 ## Maya circuits
 
 Temporary strict loads of [two Maya exports](RESOURCE-LOCATIONS.md#shared-scripts-and-maya-exports)

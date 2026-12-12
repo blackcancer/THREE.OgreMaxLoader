@@ -1,3 +1,4 @@
+import { trackRenderDevice, releaseAfterRestore, protectTargetResize } from './context-recovery.js';
 import * as THREE from 'three';
 import { bool, check, children } from './xml.js';
 import { cloneMaterial } from './material-variants.js';
@@ -255,6 +256,7 @@ function publish(renderer, state, record) {
     record.target = new THREE.WebGLRenderTarget(map.width, map.height, {
       format, type, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter
     });
+    protectTargetResize(state, record.target);
     const texture = record.target.texture;
     texture.name = map.texture.name + '.ogre';
     Object.assign(texture.userData, { ogreShadowMode: mode, ogreShadowSourceFormat: sourceFormat, ogreShadowStorageFormat: storageFormat });
@@ -289,6 +291,60 @@ function publish(renderer, state, record) {
     }
     renderer.render(state.scene, state.camera);
   } finally { state.material.uniforms.depthSource.value = null; }
+}
+
+/**
+ * Isolate native atlas clears from the previous viewport. Three r160 sets
+ * white and turns on depth testing, but its clear still observes the current
+ * colour and depth write masks and depth clear value. An empty caster pass
+ * must erase every old texel. Keep the incoming masks for the main viewport,
+ * including individual channels that Three's boolean setter cannot express.
+ * @param {THREE.WebGLRenderer} renderer - Owner of the native shadow map.
+ * @param {Function} draw - Native shadow pass, including all light atlases.
+ * @returns {void}
+ * @throws {*} Native rendering failure after restoring the clear state.
+ * @internal
+ */
+function drawShadowAtlases(renderer, draw) {
+  const gl = renderer.getContext(), { color, depth } = renderer.state.buffers;
+  const mask = gl.getParameter(gl.COLOR_WRITEMASK), clear = gl.getParameter(gl.COLOR_CLEAR_VALUE);
+  const writable = gl.getParameter(gl.DEPTH_WRITEMASK), far = gl.getParameter(gl.DEPTH_CLEAR_VALUE);
+  check(mask?.length === 4 && clear?.length === 4 && typeof writable === 'boolean' && Number.isFinite(far),
+    'Cannot capture shadow clear state', 'E_RUNTIME');
+  try {
+    color.reset();
+    depth.reset();
+    color.setMask(true);
+    depth.setMask(true);
+    depth.setClear(1);
+    draw();
+  } finally {
+    color.reset();
+    gl.colorMask(...mask);
+    color.setClear(...clear, false);
+    depth.setMask(writable);
+    depth.setClear(far);
+  }
+}
+
+/**
+ * Bind publication to the active WebGLShadowMap. Context restoration in
+ * Three r160 replaces that controller and its native render closure while
+ * retaining the renderer and scene objects. Keep all owners, discard stale
+ * sampler associations and capture the new method for eventual teardown.
+ * @param {THREE.WebGLRenderer} renderer - Current device.
+ * @param {object} state - Shared publication state for this renderer.
+ * @returns {void}
+ * @internal
+ */
+function bindShadowController(renderer, state) {
+  if (state.controller === renderer.shadowMap) return;
+  if (state.controller?.render === state.render) state.controller.render = state.original;
+  state.controller = renderer.shadowMap;
+  state.original = state.controller.render;
+  state.gl = renderer.getContext();
+  state.outputs = new WeakMap();
+  state.controller.render = state.render;
 }
 
 /**
@@ -327,20 +383,18 @@ void main() {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   scene.add(mesh);
-  const original = renderer.shadowMap.render;
-  const state = { geometry, material, scene, camera, original, shadows: new WeakMap(),
-    outputs: new WeakMap(), users: 0, gl: renderer.getContext() };
+  const state = { geometry, material, scene, camera, shadows: new WeakMap(), users: 0 };
   state.render = function (lights, ...args) {
     const active = this.enabled && (this.autoUpdate || this.needsUpdate);
     const updated = active ? lights.map(light => state.shadows.get(light)?.get(light.shadow))
       .filter(record => record && (record.shadow.autoUpdate || record.shadow.needsUpdate)) : [];
-    if (!updated.length) return original.call(this, lights, ...args);
+    if (!updated.length) return state.original.call(this, lights, ...args);
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
     const raster = captureFramebufferRaster(renderer);
     for (const record of updated) invalidate(state, record);
     let complete = false;
     try {
-      try { original.call(this, lights, ...args); }
+      try { drawShadowAtlases(renderer, () => state.original.call(this, lights, ...args)); }
       catch (error) {
         // A camera or custom projection can throw before r160 rebinds the
         // destination. Preserve the original failure even if rebinding fails.
@@ -369,7 +423,6 @@ void main() {
       }
     }
   };
-  renderer.shadowMap.render = state.render;
   renderers.set(renderer, state);
   return state;
 }
@@ -432,6 +485,8 @@ export function configureShadowPublication(renderer, owned, lights, storage) {
   }
   if (!lights.size || !renderer.isWebGLRenderer) return;
   const state = renderers.get(renderer) ?? createShadowPublication(renderer);
+  trackRenderDevice(state, renderer);
+  bindShadowController(renderer, state);
   for (const light of lights) {
     if (owned.has(light)) continue;
     const record = { shadow: light.shadow, storage, release() {
@@ -440,9 +495,11 @@ export function configureShadowPublication(renderer, owned, lights, storage) {
       invalidate(state, record);
       try { record.target?.dispose(); } finally {
         if (--state.users === 0) {
-          if (renderer.shadowMap.render === state.render) renderer.shadowMap.render = state.original;
+          if (state.controller.render === state.render) state.controller.render = state.original;
           renderers.delete(renderer);
-          try { state.geometry.dispose(); } finally { state.material.dispose(); }
+          releaseAfterRestore(state, () => {
+            try { state.geometry.dispose(); } finally { state.material.dispose(); }
+          });
         }
       }
     } };

@@ -1,3 +1,5 @@
+import { trackRenderDevice, releaseAfterRestore, protectTargetResize } from './context-recovery.js';
+import { captureStencilFramebuffer } from './stencil-framebuffer.js';
 import { bindSourceVisibility, sourceVisibility } from './render-visibility.js';
 import { cloneViewCamera } from './camera.js';
 import { registerLineTexture } from './texture-sampling.js';
@@ -396,6 +398,7 @@ export class RenderTextures {
       const target = kind === 'cubic' ? new THREE.WebGLCubeRenderTarget(width, options)
         : kind === '3d' ? new THREE.WebGL3DRenderTarget(width, height, depth, options)
           : new THREE.WebGLRenderTarget(width, kind === '1d' ? 1 : height, options);
+      protectTargetResize(this, target);
       context.allocated.add(target);
       // r160 WebGL3DRenderTarget replaces its texture after applying constructor options.
       target.texture.type = options.type;
@@ -680,6 +683,7 @@ export class RenderTextures {
       .filter(({ entry, camera }) => camera || entry.kind === 'cubic');
     check(name === undefined || selected.length > 0, `Render texture ${name} needs a view camera`, 'E_RUNTIME');
     if (!selected.length) return;
+    trackRenderDevice(this, renderer);
     // Reject a known device-size failure in any selected target before the first
     // output is cleared or source matrices/materials/visibility are changed.
     for (const { entry } of selected) validateRenderTextureDevice(renderer, entry);
@@ -694,7 +698,7 @@ export class RenderTextures {
       withResourceLifecycle(this.root, () => {
         this.root.updateMatrixWorld(true);
         for (const { entry, camera } of selected) this.render(renderer, entry, camera);
-      });
+      }, renderer);
     } finally { this.updating = false; }
   }
 
@@ -733,8 +737,9 @@ export class RenderTextures {
   renderCurrent(renderer, entry, source) {
     assertStencilOutput(renderer, entry.target);
     const root = this.root, slices = entry.depthSlices ?? entry.colourSlices;
-    const gl = renderer.isWebGLRenderer ? renderer.getContext() : undefined;
-    const depthClear = gl?.getParameter(gl.DEPTH_CLEAR_VALUE), stencilClear = gl?.getParameter(gl.STENCIL_CLEAR_VALUE);
+    // Clearing and native draws both change write masks. Preserve the actual
+    // per-channel and per-face state as well as Three's logical clear colour.
+    const restoreFixed = renderer.isWebGLRenderer ? captureStencilFramebuffer(renderer) : undefined;
     const previous = { target: renderer.getRenderTarget(), face: renderer.getActiveCubeFace(), mip: renderer.getActiveMipmapLevel(),
       viewport: renderer.getViewport(new THREE.Vector4()), scissor: renderer.getScissor(new THREE.Vector4()), scissorTest: renderer.getScissorTest(),
       clearColor: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), autoClear: renderer.autoClear,
@@ -850,10 +855,7 @@ export class RenderTextures {
     // Logical settings restore before rebinding, which selects target defaults.
     restore(() => restoreFramebufferRaster(renderer, previous.target, previous.face, previous.mip, previous.raster));
     restore(() => renderer.setClearColor(previous.clearColor, previous.alpha));
-    if (gl) {
-      restore(() => renderer.state.buffers.depth.setClear(depthClear));
-      restore(() => renderer.state.buffers.stencil.setClear(stencilClear));
-    }
+    if (restoreFixed) restore(restoreFixed);
     if (sourceFlags && !failed) restore(finishVisibility);
     if (sourceFlags && failed) for (const [object, value] of visibility) restore(() => { object.visible = value; });
     if (failed) throw failure;
@@ -869,6 +871,16 @@ export class RenderTextures {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    return releaseAfterRestore(this, () => this.releaseTargets());
+  }
+
+  /**
+   * Release the view registry, private captures and named output targets.
+   * @returns {void}
+   * @throws {*} First failure after attempting all GPU resource releases.
+   * @internal
+   */
+  releaseTargets() {
     this.releaseViews?.();
     let failed = false, failure;
     for (const resource of Array.from(this.entries.values()).flatMap(entry => [entry.depthSlices, entry.colourSlices, entry.target]).filter(Boolean)) {

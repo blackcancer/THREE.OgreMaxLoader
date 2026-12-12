@@ -1,3 +1,4 @@
+import { trackRenderDevice, releaseAfterRestore } from './context-recovery.js';
 import { check } from './xml.js';
 
 const records = new WeakMap();
@@ -68,12 +69,13 @@ export function assertResourceAlive(value) {
  * Protect a synchronous owned runtime operation against reentrant whole unload.
  * Nested work shares the operation count; all exit paths release the count.
  * @param {object} value - Registered graph/result, or an application graph.
- * @param {Function} work - Synchronous runtime work; promises are not awaited.
+ * @param {Function} work - Synchronous runtime work. Promises are not awaited.
+ * @param {THREE.WebGLRenderer} [renderer] - Native device for managed drawing.
  * @returns {*} Original work result.
  * @throws {*} Disposed-operation error or original runtime failure.
  * @internal
  */
-export function withResourceLifecycle(value, work) {
+export function withResourceLifecycle(value, work, renderer) {
   assertResourceAlive(value);
   const contexts = new Set();
   const collect = node => {
@@ -84,6 +86,7 @@ export function withResourceLifecycle(value, work) {
   };
   collect(value);
   if (value?.isObject3D) value.traverse(collect);
+  if (renderer) for (const context of contexts) trackRenderDevice(context, renderer);
   for (const context of contexts) context.runtimeUsers = (context.runtimeUsers ?? 0) + 1;
   try { return work(); } finally { for (const context of contexts) context.runtimeUsers--; }
 }
@@ -109,7 +112,7 @@ export function disposeOgreResources(value) {
   const { context } = record;
   if (context.disposed) return;
   check(!context.runtimeUsers, 'Cannot unload during active Ogre runtime work', 'E_RUNTIME');
-  context.dispose();
+  releaseAfterRestore(context, () => context.dispose());
 }
 
 /**

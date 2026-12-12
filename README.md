@@ -48,6 +48,10 @@ Successful results can be explicitly unloaded with `disposeOgreResources(result)
 controllers and recorded resources, including detached objects, are released.
 See [resource lifetime and boundaries](docs/RESOURCE-LIFECYCLE.md).
 
+After context loss, refresh XML targets on the restored device. The
+[recovery example](docs/RESOURCE-LIFECYCLE.md#restored-webgl-contexts)
+also covers caller-owned textures and `withOgreRestoredContextCleanup`.
+
 ## Install and verify locally
 
 ```bash

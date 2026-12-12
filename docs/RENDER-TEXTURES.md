@@ -493,6 +493,16 @@ context loss and calls through saved native methods. Direct application calls to
 renderer.render outside the loader's scoped dispatcher are not protected. Private
 stack recovery after **arbitrary** native exceptions remains a V2 release gate.
 
+## Device restoration
+
+Each updated XML target preserves the caller's physical colour and depth
+write masks, front and back stencil state, clear values, blending and
+raster settings. This applies to the whole update, including nested
+shadow rendering and private format conversions. After a lost context,
+refresh automatic and manual targets before sampling. The loader also
+checks obsolete volume depth buffers during resize or unload.
+[Context recovery and application ownership](RESOURCE-LIFECYCLE.md#restored-webgl-contexts)
+
 ## XML settings
 
 The [published OgreMax scene reader](https://chinese.drivehq.com/folder/p4906403/1245180367.aspx)

@@ -1,5 +1,57 @@
 # Owned operation unload
 
+## Restored WebGL contexts
+
+The browser can invalidate every GPU handle while the JavaScript scene
+remains live. [Three.js r160 rebuilds its renderer subsystems](https://github.com/mrdoob/three.js/blob/r160/src/renderers/WebGLRenderer.js#L707-L727)
+on restoration. Wait for the browser's `webglcontextrestored` event,
+rebind the intended destination, refresh the XML targets you use, then
+draw the scene again. An explicit target name updates a manual target.
+
+```js
+import { renderOgreScene, withOgreRestoredContextCleanup } from './OgreMaxLoader.js';
+
+function resume() {
+  renderer.setRenderTarget(null);
+  scene.userData.updateOgreRenderTextures?.(renderer, undefined, camera);
+  renderOgreScene(renderer, scene, camera);
+}
+renderer.domElement.addEventListener('webglcontextrestored', resume);
+
+// Later, after the last frame
+renderer.domElement.removeEventListener('webglcontextrestored', resume);
+scene.userData.disposeOgreResources();
+withOgreRestoredContextCleanup(renderer, () => {
+  externalMaterial.dispose();
+  externalTexture.dispose();
+});
+```
+
+The loader rejects managed draws and selected texture updates with
+`E_RUNTIME` while the device is lost. After restoration the next configured
+shadow pass connects to the replacement renderer controller. Reacquire
+shadow outputs after that pass. Previously stored pixels, including history
+under `clearEveryFrame="false"`, cannot survive loss.
+
+Three.js registers disposal callbacks for
+[geometry](https://github.com/mrdoob/three.js/blob/r160/src/renderers/webgl/WebGLGeometries.js#L9-L68)
+and [textures and targets](https://github.com/mrdoob/three.js/blob/r160/src/renderers/webgl/WebGLTextures.js#L258-L370).
+A resource used before and after loss can still have callbacks for both
+generations. During managed teardown and target resize, the loader checks
+handle validity before forwarding WebGL deletion calls on restored devices.
+The checks last for the synchronous release, including disposal listeners.
+They leave later method replacements intact and never read the GL error queue.
+The checks require replaceable deletion methods. Locked methods retain native
+behavior. Each tracked operation keeps references to its renderers until
+unload.
+
+The optional helper in the example provides the same scope for caller-owned
+resources. Pass an array for multiple restored renderers. Run only synchronous
+cleanup in this callback, outside active rendering. It does not acquire
+ownership of external assets. Direct disposal by application code outside
+the helper can still generate INVALID_OPERATION in r160 for old handles.
+The same caveat applies to native resources never used through managed draws.
+
 ## Scene and model updates
 
 The full asynchronous update scope protects model, instance and external

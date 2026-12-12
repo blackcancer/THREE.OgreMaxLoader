@@ -190,7 +190,7 @@ function renderSceneFrame(renderer, root, camera, options, viewport) {
     // Track the outer native phases too, not only the nested RTT client, so its
     // camera-space clipping projection can refresh before the parent's next draw.
     value = withResourceLifecycle(root, () => withLODViewport(renderer, camera,
-      () => renderer.isWebGLRenderer ? withCameraClipping(renderer, draw) : draw()));
+      () => renderer.isWebGLRenderer ? withCameraClipping(renderer, draw) : draw()), renderer);
   } catch (cause) { failed = true; failure = cause;
   } finally {
     if (restores.length) restoring.add(root);
