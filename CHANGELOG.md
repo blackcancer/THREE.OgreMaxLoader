@@ -11,6 +11,11 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ### Added
 
+- Configure a perspective LOD reference view and per-camera distance cutoffs.
+  Meshes, instances and reflections follow live observer changes. Distance
+  thresholds keep XML units after conversion. Base radii now use the furthest
+  source vertex, and moving instances refresh box distances.
+
 - Select `movablePositionMode = 'ogre1.8'` for historical OGRE camera and
   light positions under scaled scene nodes, model instances and bones.
 

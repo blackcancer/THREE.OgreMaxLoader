@@ -182,11 +182,12 @@ not the global option constructor's 4000 default. Standalone terrain cannot
 return group-composite descriptors.
 
 The controller implements OGRE's default `distance_sphere` strategy:
-`max(0, centreDistance² - scaledRadius²) / lodBias >= threshold²` selects the
+`max(0, centreDepth² - scaledRadius²) * referenceFactor / lodBias >= threshold²` selects the
 composite. Equality therefore switches techniques; this is not distance minus
 radius. The XML page-grid translation and uniform unit/axis conversion participate
 in the calculation. `camera.userData.ogreLodBias` defaults to 1 and must be
 positive/finite; `camera.userData.ogreLodCamera` may provide another Camera.
+The [reference factor](LOD.md#camera-controls) defaults to one.
 Invalid arithmetic preserves every previous material selection and can recover.
 
 Five CPU tests cover threshold equality, sphere interior, bias, signed int limits,

@@ -8,6 +8,9 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- Mesh radius and camera-dependent detail selection follow OGRE's XML
+  serializer and LOD strategies (OGRE Team, MIT). The JavaScript code is
+  original. See docs/LOD.md for source links and the converter check.
 - Camera and light positioning and light ordering follow OGRE 1.7.4,
   1.8.1 and the referenced OGRE revision (OGRE Team, MIT). The JavaScript
   implementations are original project code.

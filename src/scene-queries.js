@@ -39,7 +39,7 @@ function relativeFrame(owner, object) {
  * @throws {OgreMaxError} Invalid positions, instance counts or transforms.
  * @internal
  */
-function baseBounds(owner) {
+export function baseBounds(owner) {
   const box = new THREE.Box3();
   const stack = [owner], point = new THREE.Vector3(), instance = new THREE.Matrix4();
   let squared = 0;

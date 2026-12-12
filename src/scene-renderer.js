@@ -114,6 +114,13 @@ export function registerSceneRenderer(root, render) {
  * The imported solid background retains its XML alpha during the native
  * background clear. Replacing the Color selects native background behavior.
  * XML RTT updates apply their own resolved background.
+ * Set camera.userData.ogreLodCamera to a live Camera to select geometry and
+ * evaluate renderingDistance from another eye. On the effective camera,
+ * ogreSortMode='depth' selects squared forward depth for sphere and pixel
+ * metrics. ogreLodReferenceView={width,height,fovY} optionally scales distance
+ * metrics using physical pixels and a vertical angle in radians. A separate
+ * reference camera needs its own ogreViewport or active viewport scope.
+ * Set ogreUseRenderingDistance=false on the draw camera to skip cutoff tests.
  * Absolute pixel-count XML LODs read the current physical renderer viewport
  * without application metadata writes. Explicit per-camera dimensions override
  * that scoped fallback; direct manual LOD updates still require dimensions.

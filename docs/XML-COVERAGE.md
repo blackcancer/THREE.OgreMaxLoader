@@ -500,6 +500,12 @@ have development evidence for scaled and historical OGRE placement, including
 bone owners and camera children. [Named light ordering](SHADOWS.md#named-light-order)
 covers source map ordering and Real precision at the shadow budget boundary.
 
+The [mesh LOD reference](LOD.md#camera-controls) documents converted source
+distances, dynamic instance boxes, observer cameras and the converter radius.
+Temporary checks covered 6,510 CPU assertions and 912 WebGL checks across
+Chromium and Firefox, both context versions, main, 2D and reflected draws.
+These counts include graphics error checks and exclude permanent coverage.
+
 ## Remaining V2 blockers
 
 [Live plane equations](PLANES.md#live-reflection-and-shadow-equations)

@@ -1,6 +1,8 @@
 import { withMorphView } from './morph-view.js';
 import * as THREE from 'three';
-import { ogreCameraWorldPosition } from './camera.js';
+import { baseBounds } from './scene-queries.js';
+import { lodBoundary, lodView, viewDepth } from './lod-metric.js';
+import { check } from './xml.js';
 
 const originalVisibility = new WeakMap();
 
@@ -37,28 +39,15 @@ export function withRenderDistanceSource(root, work) {
 }
 
 /**
- * Compute the source mesh's origin-centred radius across all Three.js
- * subrenderables of one XML entity. Base positions are intentional: OGRE's
- * Entity radius comes from Mesh::getBoundingSphereRadius(), not the current
- * skeletal or morph pose. Attached movables have no materialSlot and are
- * excluded from the entity's mesh radius.
+ * Read the origin-centred base resource radius shared with scene queries.
+ * Imported bounds include unused source vertices and exclude alternate
+ * detail levels, skeletal deformation and attached XML movables.
+ * @see https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreEntity.cpp#L1528
  * @param {THREE.Group} holder - XML entity holder with current world matrices.
  * @returns {number} World-scaled radius, including any source mesh offsets.
  */
 function entityRadius(holder) {
-  const inverse = holder.matrixWorld.clone().invert();
-  const transform = new THREE.Matrix4(), vertex = new THREE.Vector3();
-  let squared = 0;
-  holder.traverse(object => {
-    if (object.userData.materialSlot === undefined) return;
-    const positions = object.geometry.attributes.position;
-    transform.multiplyMatrices(inverse, object.matrixWorld);
-    for (let i = 0; i < positions.count; i++) {
-      vertex.fromBufferAttribute(positions, i).applyMatrix4(transform);
-      squared = Math.max(squared, vertex.lengthSq());
-    }
-  });
-  return Math.sqrt(squared) * holder.matrixWorld.getMaxScaleOnAxis();
+  return baseBounds(holder).radius * holder.matrixWorld.getMaxScaleOnAxis();
 }
 
 /**
@@ -90,7 +79,9 @@ export function renderAtDistance(root, renderer, camera) {
     if (typeof object.userData.updateOgreInstances === 'function') object.userData.updateOgreInstances();
   });
   camera.updateWorldMatrix(true, false);
-  const eye = ogreCameraWorldPosition(camera);
+  const enabled = camera.userData.ogreUseRenderingDistance ?? true;
+  check(typeof enabled === 'boolean', 'Invalid rendering distance camera switch');
+  let depth;
   const saved = [];
   const entityRadii = new Map();
   const particleRadii = new Map();
@@ -116,6 +107,15 @@ export function renderAtDistance(root, renderer, camera) {
       }
       const target = entity || particle || object;
       let limit = entity ? entity.userData.ogreEntityDistance : particle ? particle.userData.ogreParticleDistance : object.userData.ogreRenderingDistance;
+      if (!enabled) {
+        // Direct nested renderAtDistance calls can bypass the scene renderer's
+        // source scope. Expose the caller's visibility for this draw only.
+        if (originalVisibility.has(object)) {
+          saved.push({ object, visible: object.visible, nested: true });
+          object.visible = originalVisibility.get(object);
+        }
+        return;
+      }
       if (!(limit > 0) || (!entity && !object.geometry)) return;
       for (let ancestor = target.parent; ancestor; ancestor = ancestor.parent) {
         if (ancestor.userData.ogreUnitScale !== undefined) limit *= ancestor.userData.ogreUnitScale;
@@ -168,8 +168,9 @@ export function renderAtDistance(root, renderer, camera) {
         }
         radius = (sphere.radius + sphere.center.length()) * scale;
       }
-      const distance = eye.distanceToSquared(regionPosition || target.getWorldPosition(new THREE.Vector3()));
-      object.visible = originalVisibility.get(object) && distance <= (limit + radius) ** 2;
+      depth ??= viewDepth(lodView(camera));
+      const distance = depth(regionPosition || target.getWorldPosition(new THREE.Vector3()));
+      object.visible = originalVisibility.get(object) && lodBoundary(distance) <= lodBoundary((limit + radius) ** 2);
     });
     return withMorphView(renderer, root, () => renderer.render(root, camera));
   } finally {

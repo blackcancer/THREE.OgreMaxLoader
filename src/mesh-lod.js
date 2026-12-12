@@ -93,13 +93,15 @@ export function selectMeshLODs(root, camera) {
  */
 export function meshLODContainer(data, values, context) {
   const lod = values.pixel ? new PixelLOD() : new DistanceLOD();
-  const bounds = new THREE.Box3().setFromObject(data.root), empty = bounds.isEmpty();
-  if (empty) bounds.set(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
-  const extent = new THREE.Vector3(...['x', 'y', 'z'].map(axis => Math.max(Math.abs(bounds.min[axis]), Math.abs(bounds.max[axis]))));
-  lod.userData.ogreLodRadius = empty ? 0 : extent.length();
-  lod.userData.ogreLodBoundsNull = empty;
+  // The XML serializer overrides the AABB corner radius with the furthest
+  // source vertex. Reuse the reader's complete undeformed stream inventory.
+  const bounds = data.root.userData.ogreMeshQueryBounds;
+  lod.userData.ogreLodRadius = bounds.radius;
+  lod.userData.ogreLodBoundsNull = bounds.empty;
   lod.userData.ogreLodStrategy = values.strategy;
-  lod.userData.ogreLodBounds = { min: bounds.min.toArray(), max: bounds.max.toArray() };
+  lod.userData.ogreLodBounds = bounds.empty
+    ? { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }
+    : { min: [...bounds.min], max: [...bounds.max] };
   lod.addLevel(data.root, 0); lod.animations = data.root.animations;
   // Entity-owned bones/attachments must not disappear with the base draw level.
   // Fresh XML mesh resource roots are identity frames at this construction step.

@@ -115,7 +115,7 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
         shareDrawableSkin(copy, source);
         const holder = new THREE.Group(); holder.name = source.name;
         holder.matrixAutoUpdate = false; holder.matrix.multiplyMatrices(inverse, source.matrixWorld); holder.add(copy); stage.add(holder);
-        proxies.push({ holder, source, stage, original: member.base });
+        proxies.push({ holder, source, stage, original: member.base, region, ordinal });
       }
       const update = build(node, stage, context); if (update) updates.push(update);
       // The stage remains in manager-local coordinates after reparenting.
@@ -147,13 +147,26 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
     updating = true;
     try {
       root.updateWorldMatrix(true, true); const inverse = root.matrixWorld.clone().invert();
-      const placements = proxies.map(({ holder, source }) => {
+      // Preserve source cell ownership while moving instances expand the
+      // box used by distance_box. Always restart from the original bounds
+      // so returning to the cell retires the previous frame's expansion.
+      const boxes = new Map();
+      const placements = proxies.map(({ holder, source, region, ordinal }) => {
         const matrix = inverse.clone().multiply(source.matrixWorld);
         check(matrix.elements.every(value => Number.isFinite(Math.fround(value))), 'Batch LOD placement overflows Float32', 'E_RANGE');
         let visible = true;
         for (let parent = source.parent; parent && parent !== root; parent = parent.parent) {
           check(typeof parent.visible === 'boolean', 'Invalid batch LOD source visibility', 'E_RUNTIME');
           visible &&= parent.visible;
+        }
+        if (visible && ordinal === 0 && region.strategy === 'distance_box') {
+          if (!boxes.has(region)) boxes.set(region, region.bounds.clone());
+          const points = source.geometry.getAttribute('position'), box = boxes.get(region);
+          for (let i = 0; i < points.count; i++) {
+            vertex.fromBufferAttribute(points, i).applyMatrix4(matrix);
+            check(vertex.toArray().every(value => Number.isFinite(Math.fround(value))), 'Batch LOD bounds overflow Float32', 'E_RANGE');
+            box.expandByPoint(vertex);
+          }
         }
         return { holder, matrix, visible };
       });
@@ -163,6 +176,10 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
       catch (error) { failed = true; failure = error; }
       for (const { controller, region, baseRadius } of controllers) {
         try {
+          if (!failed && region.strategy === 'distance_box') {
+            const box = (boxes.get(region) ?? region.bounds.clone()).translate(region.centre.clone().negate());
+            controller.userData.ogreLodBounds = { min: box.min.toArray(), max: box.max.toArray() };
+          }
           let radius = baseRadius;
           for (const level of controller.levels) for (const value of Object.values(level.object.userData.ogreBatchRegions)) radius = Math.max(radius, value.radius);
           root.userData.ogreBatchRegions[region.key].radius = radius; controller.userData.ogreLodRadius = radius;

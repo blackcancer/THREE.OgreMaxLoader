@@ -1,6 +1,7 @@
+import { lodBoundary, lodUnit, lodView, viewDepth } from './lod-metric.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
-import { ogreWorldPosition, ogreCameraWorldPosition } from './camera.js';
+import { ogreWorldPosition } from './camera.js';
 import { lodViewport } from './lod-viewport.js';
 
 /** Original-resource selection hooks, not copied through native userData. @internal */
@@ -81,7 +82,7 @@ export class PixelLOD extends THREE.LOD {
   /**
    * Estimate screen coverage using OGRE's projection formula.
    * World matrices and the camera projection must be current.
-   * Coincident perspective views follow OGRE's default Float32 epsilon and
+   * Coincident perspective views and tiny orthographic windows follow OGRE's default Float32 epsilon and
    * return the base sentinel Infinity; other overflow rejects. Camera bias is
    * intentionally not applied by this source pixel metric. Manual matrices are
    * respected by the source-derived position helper, including raw RTT carriers.
@@ -91,8 +92,7 @@ export class PixelLOD extends THREE.LOD {
    * missing viewport dimensions or non-coincident numeric overflow.
    */
   coverage(camera) {
-    check(camera?.isCamera, 'Pixel LOD requires a render Camera');
-    camera = camera.userData.ogreLodCamera ?? camera;
+    camera = lodView(camera);
     check(camera?.isCamera && (camera.isPerspectiveCamera || camera.isOrthographicCamera), 'Pixel LOD needs a perspective or orthographic camera');
     check(['pixel_count', 'screen_ratio_pixel_count'].includes(this.userData.ogreLodStrategy),
       'Unknown pixel LOD strategy', 'E_UNSUPPORTED');
@@ -105,11 +105,15 @@ export class PixelLOD extends THREE.LOD {
     check(Number.isFinite(area), 'Pixel LOD projected area overflows');
     let coincident = false;
     if (camera.isPerspectiveCamera) {
-      const distance = ogreWorldPosition(this).distanceToSquared(ogreCameraWorldPosition(camera));
+      const distance = viewDepth(camera)(ogreWorldPosition(this));
       check(Number.isFinite(distance), 'Pixel LOD camera distance overflows');
       // OGRE default Real is Float32; near-coincident cameras use the base value.
-      coincident = distance <= 2 ** -23;
+      coincident = distance <= 2 ** -23 * lodUnit(this) ** 2;
       area = coincident ? Infinity : area / distance;
+    } else {
+      const windowArea = 4 / Math.abs(projection[0] * projection[5]);
+      coincident = windowArea <= 2 ** -23 * lodUnit(this) ** 2;
+      if (coincident) area = Infinity;
     }
     if (this.userData.ogreLodStrategy === 'pixel_count') {
       const viewport = lodViewport(camera);
@@ -128,12 +132,12 @@ export class PixelLOD extends THREE.LOD {
    * visibility, before publishing a new selection.
    */
   update(camera) {
-    const value = this.coverage(camera);
+    const value = lodBoundary(this.coverage(camera));
     const thresholds = Array.from(this.levels, (level, index) => {
       check(level && Number.isFinite(level.distance) && (index === 0 ? level.distance === 0 : level.distance > 0)
         && (index === 0 || Number.isFinite(1 / level.distance)), 'Invalid pixel LOD threshold');
       check(index === 0 || level.distance > this.levels[index - 1].distance, 'Pixel LOD thresholds must increase');
-      return index === 0 ? Infinity : 1 / level.distance;
+      return index === 0 ? Infinity : lodBoundary(1 / level.distance);
     });
     let selected = 0;
     for (let i = 1; i < thresholds.length; i++) {

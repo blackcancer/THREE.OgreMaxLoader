@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { check } from './xml.js';
-import { OgrePerspectiveCamera, ogreCameraWorldPosition, ogreWorldOrientation, ogreWorldPosition, setOgreInfinitePerspectiveDepth } from './camera.js';
+import { syncViewLOD, OgrePerspectiveCamera, ogreCameraWorldPosition, ogreWorldOrientation, ogreWorldPosition, setOgreInfinitePerspectiveDepth } from './camera.js';
 
 // OgreMaxScene::CUBE_FACE_CAMERA_ORIENTATIONS, in Three.js XYZW order.
 // The storage rig has its own WebGL face order and image conventions.
@@ -34,6 +34,7 @@ function synchronize(entry, source, frame) {
   rotation.normalize();
   entry.cubeCamera.position.copy(eye);
   for (const face of [...entry.cubeCamera.children, ...entry.sourceFaces]) {
+    syncViewLOD(source, face, true);
     if (face.near === near && face.far === far) continue;
     face.near = near;
     face.far = far === Infinity ? near * 2 : far;

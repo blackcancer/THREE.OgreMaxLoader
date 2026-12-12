@@ -12,9 +12,12 @@ test('mesh XML distance strategies distinguish world box, sphere, aliases, bias 
     const lod = await loader.parseAsync(source(strategy)); lod.updateMatrixWorld();
     assert.equal(typeof lod.coverage, 'function');
     const sphere = ['distance_sphere', 'default', undefined].includes(strategy);
-    assert.ok(Math.abs(lod.coverage(camera) - (sphere ? 2 : 4)) < 1e-12);
+    // OgreXMLConverter 1.12.10 writes M_MESH_BOUNDS radius 1 for the
+    // helper triangle. Its furthest vertex is one unit from the origin.
+    assert.equal(lod.userData.ogreLodRadius, 1);
+    assert.equal(lod.coverage(camera), sphere ? 3 : 4);
     lod.update(camera); assert.equal(lod.getCurrentLevel(), sphere ? 0 : 1);
-    // Stay away from the irrational radius^2 rounding boundary; box equality
+    // Bias moves both strategies into the second level. Box equality
     // is checked at the unbiased threshold above, independently of radius.
     camera.userData.ogreLodBias = 0.4; lod.update(camera); assert.equal(lod.getCurrentLevel(), 1);
     const alternate = new THREE.PerspectiveCamera(); alternate.position.z = 10; alternate.updateMatrixWorld();

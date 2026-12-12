@@ -35,7 +35,9 @@ source no-ops and explicit [native/conversion pixel policies](docs/PIXEL-FORMATS
 without claiming unavailable desktop precision or untested GPU capabilities.
 
 All ten mesh primitive operations, including adjacency, now have native assembly
-with generated LOD, deformation and batch/RTT integration. See the
+with generated LOD, deformation and batch/RTT integration.
+[Camera controls](docs/LOD.md#camera-controls) configure distance cutoffs,
+alternate observers and reference viewport scaling. See the
 [source encoding and external-program boundaries](docs/PRIMITIVE-TOPOLOGIES.md).
 
 Successful results can be explicitly unloaded with `disposeOgreResources(result)`

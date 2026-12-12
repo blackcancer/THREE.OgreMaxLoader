@@ -110,7 +110,10 @@ Native guarded DistanceLOD/PixelLOD controllers select region buckets using
 region-centred base bounds, sphere radius, existing camera bias/reference-camera
 and physical viewport conventions. Static snapshots remain fixed when original
 holders move. Instanced buckets retain source-holder placement and visibility,
-refresh every detail level and expand/recover their shared radius. Original bones,
+refresh every detail level and expand/recover their shared radius. For
+`distance_box`, each update starts with the original cell bounds and expands
+them with the visible base vertices at their current placements. Returning
+or hiding an instance releases the previous expansion. Original bones,
 skin bind frames, live morph influence arrays and private pose-normal streams stay
 shared rather than duplicating resource state. Original entity LOD selection is
 disabled only inside these explicit managers; names/data and bone forests stay in
@@ -136,7 +139,7 @@ nonuniform parent placement and native shadows, with explicit lower-detail
 selection assertions.48 additional implicit DotScene frames qualify retained
 resource LOD selection/visibility in both projections; GL0/no browser errors.
 Existing batch/distance/pixel regressions34/34 pass. New formal tests/coverage
-remain deferred. Full source precision, region material LOD, dynamic bounds-box
+remain deferred. Full source precision, region material LOD, arbitrary geometry
 edits, arbitrary custom programs, nested RTT/stencil/device/exporter and implicit
 LOD family performance remain unqualified; this is not a V2 release PASS.
 Publication remains per detail-bucket region, not an atomic entire LOD-family/
@@ -358,9 +361,67 @@ box distance is squared distance to the world-transformed base mesh AABB. Sphere
 distance is `max(0, eyeToNodeDistance² - scaledRadius²)`, not `(distance-radius)²`.
 Divide by the selected camera's `userData.ogreLodBias` (positive finite, default
 one), then compare against XML threshold squared; equality selects lower detail.
-`userData.ogreLodCamera` may select a separate camera. Distance does not depend on
-projection or camera zoom. Native `levels[].distance` still stores unsquared user
-thresholds. World matrices must be current for a manual update.
+Distance thresholds remain in source units after scene conversion. The controller
+divides squared world distance by the square of the coordinate conversion scale.
+Native `levels[].distance` stores unsquared user thresholds. World matrices must
+be current for a manual update. The final comparison rounds representable values
+to OGRE's default Float32 precision to keep equality stable across projections.
+
+### Camera controls
+
+```js
+camera.userData.ogreLodCamera = observer
+observer.userData.ogreViewport = { width: 1920, height: 1080 }
+observer.userData.ogreLodReferenceView = { width: 800, height: 600, fovY: Math.PI / 3 }
+observer.userData.ogreSortMode = 'depth'
+camera.userData.ogreUseRenderingDistance = false
+```
+
+All settings are optional. The observer supplies the eye, orientation, bias,
+projection and viewport in a single lookup. Reflections and cube faces refresh
+these settings each draw and retain a borrowed observer by identity. Remove the
+override to use each view's own eye. Cube faces keep their square viewport.
+The draw camera controls whether to apply XML `renderingDistance` (default true).
+[MovableObject](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreMovableObject.cpp)
+uses the selected eye and includes the scaled object radius at the cutoff.
+
+The default mode uses squared Euclidean distance. In `depth` mode, sphere,
+perspective pixel and cutoff calculations square the forward projection.
+Box distance always uses the nearest point. Camera zoom affects distance only
+with an explicit perspective reference view. Its dimensions are physical pixels
+and `fovY` is in radians. Following the [reference calculation](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreDistanceLodStrategy.cpp#L116),
+multiply squared distance before bias by
+`width * height * tan(fovX/2) * tan(fovY/2) / (viewportArea * P00 * P11)`,
+where `fovX = fovY * width / height` and P is the live projection. Both
+angles must lie strictly between zero and π. This also applies to terrain
+composite selection. Cutoffs and pixel strategies omit that multiplier.
+
+### Reproducing the source radius
+
+The [XML converter](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/Tools/XMLConverter/src/OgreXMLMeshSerializer.cpp#L1180)
+measures the furthest undeformed vertex from the origin, including unused
+shared positions. For a right triangle, the corner (1,1,0) belongs to its
+box only. Save the following single line with a trailing LF as `radius.mesh.xml`.
+
+```xml
+<mesh><submeshes><submesh material="surface" usesharedvertices="false"><faces count="1"><face v1="0" v2="1" v3="2"/></faces><geometry vertexcount="3"><vertexbuffer positions="true"><vertex><position x="0" y="0" z="0"/></vertex><vertex><position x="1" y="0" z="0"/></vertex><vertex><position x="0" y="1" z="0"/></vertex></vertexbuffer></geometry></submesh></submeshes></mesh>
+```
+
+```sh
+OgreXMLConverter -q radius.mesh.xml radius.mesh
+python3 - <<'PYTHON'
+import struct
+data = open("radius.mesh", "rb").read()
+offset = data.index(struct.pack("<HI", 0x9000, 34))
+print(struct.unpack_from("<7f", data, offset + 6))
+PYTHON
+```
+
+OGRE 1.12.10 on little-endian Linux returned (0,0,0,1,1,0,1) for the
+minimum, maximum and radius of M_MESH_BOUNDS. The input SHA-256 was
+`0cce7b78535be1859a91d8da2a8194218dbcf2a38f5d5da23fc396748f49c23d`.
+At z=2 the sphere metric is 3 and the box metric is 4. The permanent
+distance test checks both values and the stored radius.
 
 Base local bounds/radius live in `ogreLodBounds`/`ogreLodRadius` and survive native
 cloning. Update them explicitly for deformation beyond the imported bounds.
@@ -374,7 +435,7 @@ clone/raycast, invalid names and atomic numeric failure/recovery. Fifty WebGL
 pixels/draw counts distinguish box/sphere under bias and alternate-camera
 changes in both projections with one selected draw. Two additional pixels prove
 the legacy PixelCount alias uses the existing absolute-pixel implementation.
-Custom/reference-view strategies, broader source numeric fidelity, animated
+Custom strategies, broader source numeric fidelity, animated
 bounds, broader sheared/converted frames and batch/shadow/controller interactions
 remain release gates. These tests are not complete mesh LOD parity.
 
@@ -414,8 +475,8 @@ bounding-circle area times the projection diagonal product divided by four;
 perspective additionally divides by squared camera-to-node distance. Absolute
 counts multiply by viewport area. Coincident perspective cameras select base LOD.
 
-The initial radius conservatively encloses the base mesh's bounding box around
-its origin, with maximum world scale applied at update. Applications deforming
+The initial radius uses the [same base vertices](#reproducing-the-source-radius)
+as sphere distance, with maximum world scale applied at update. Applications deforming
 vertices beyond those bounds must update `lod.userData.ogreLodRadius`. Clone
 preserves strategy and radius. Native `levels[].distance` stores reciprocal
 pixel thresholds, not world distances. Three.js JSON does not reconstruct the

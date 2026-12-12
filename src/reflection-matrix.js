@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { check } from './xml.js';
 import { ogreDirectionRotation } from './direction-rotation.js';
-import { OgrePerspectiveCamera, OgreOrthographicCamera, ogreCameraWorldOrientation } from './camera.js';
+import { syncViewLOD, OgrePerspectiveCamera, OgreOrthographicCamera, ogreCameraWorldOrientation } from './camera.js';
 
 const realEyes = new WeakMap();
 
@@ -162,6 +162,7 @@ export function applyOgreReflectionCamera(source, target, prepared) {
   target.layers.mask = source.layers.mask;
   target.projectionMatrix.copy(source.projectionMatrix);
   target.projectionMatrixInverse.copy(source.projectionMatrixInverse);
+  syncViewLOD(source, target);
   target.userData.ogreQueryCameraFarZero = source.userData.ogreQueryCameraFarZero ?? null;
   return target;
 }

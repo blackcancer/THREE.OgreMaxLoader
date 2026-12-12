@@ -321,9 +321,39 @@ export function ogreFixedYawOrientation(direction) {
  * @internal
  */
 export function cloneViewCamera(camera) {
-  const view = camera.clone === THREE.Camera.prototype.clone
-    ? THREE.Object3D.prototype.clone.call(camera, false) : camera.clone(false);
+  let view;
+  if (camera.clone === THREE.Camera.prototype.clone) {
+    // Object3D.copy serializes userData. A live Camera is a borrowed
+    // dependency, potentially cyclic, and cannot survive that round trip.
+    const source = Object.create(camera);
+    source.userData = { ...camera.userData };
+    delete source.userData.ogreLodCamera;
+    view = THREE.Object3D.prototype.clone.call(source, false);
+  } else view = camera.clone(false);
   check(view?.isCamera && view !== camera && view.parent === null && view.children.length === 0,
     'Private camera clone must be independent, detached and childless', 'E_ADAPTER');
+  check(view.userData !== camera.userData, 'Private camera clone must own its metadata', 'E_ADAPTER');
+  syncViewLOD(camera, view);
   return view;
+}
+
+/**
+ * Refresh camera-side LOD controls on a private reflection or cube view.
+ * Keep borrowed cameras by identity, including live alternate projections.
+ * Private views use their actual viewport unless explicitly overridden on a
+ * reflection source. A cube face has its own independent square viewport.
+ * @param {THREE.Camera|null|undefined} source - Current source, if any.
+ * @param {THREE.Camera} target - Private view owned by the loader.
+ * @param {boolean} [cube=false] - Keep the face viewport independent.
+ * @returns {void}
+ * @internal
+ */
+export function syncViewLOD(source, target, cube = false) {
+  for (const key of ['ogreLodCamera', 'ogreSortMode', 'ogreUseRenderingDistance',
+    'ogreLodBias', 'ogreLodReferenceView', 'ogreViewport']) {
+    if (cube && key === 'ogreViewport') continue;
+    const value = source?.userData[key];
+    if (value === undefined || (key === 'ogreLodCamera' && value === source)) delete target.userData[key];
+    else target.userData[key] = value;
+  }
 }

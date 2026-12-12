@@ -1,6 +1,7 @@
+import { lodView } from './lod-metric.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
-import { ogreWorldPosition } from './camera.js';
+import { ogreCameraWorldPosition } from './camera.js';
 import { TerrainQuadTree } from './terrain-quadtree.js';
 import { registerTerrainMorph } from './terrain-morph.js';
 
@@ -110,8 +111,7 @@ export function updateTerrainLOD(root, camera, renderer) {
   root.traverse(object => {
     const controller = controllers.get(object);
     if (!controller) return;
-    const lodCamera = camera.userData.ogreLodCamera ?? camera;
-    check(lodCamera?.isCamera, 'Terrain LOD requires a Camera');
+    const lodCamera = lodView(camera);
     if (lodCamera.userData.ogreViewport?.height === undefined) check(typeof renderer?.getCurrentViewport === 'function', 'Terrain LOD needs a physical viewport provider');
     const height = lodCamera.userData.ogreViewport?.height ?? renderer.getCurrentViewport(new THREE.Vector4()).w;
     const bias = lodCamera.userData.ogreLodBias ?? 1;
@@ -125,7 +125,7 @@ export function updateTerrainLOD(root, camera, renderer) {
     check(holder?.parent?.userData.ogreTerrain, 'Terrain LOD graph must remain in its XML page holder');
     check(Number.isFinite(holder.matrixWorld.determinant()) && holder.matrixWorld.determinant() !== 0, 'Invalid terrain LOD source frame');
     const inverse = holder.matrixWorld.clone().invert();
-    const eye = ogreWorldPosition(lodCamera).applyMatrix4(inverse);
+    const eye = ogreCameraWorldPosition(lodCamera).applyMatrix4(inverse);
     const matrix = new THREE.Matrix4().multiplyMatrices(lodCamera.projectionMatrix, lodCamera.matrixWorldInverse).multiply(holder.matrixWorld);
     const frustum = new THREE.Frustum().setFromProjectionMatrix(matrix);
     const plan = controller.tree.plan(eye, frustum, factor, controller.morph); plans.push(plan);

@@ -1,3 +1,4 @@
+import { lodBoundary, lodView, referenceViewFactor, viewDepth } from './lod-metric.js';
 import { check } from './xml.js';
 import { ogreWorldPosition, ogreWorldScale } from './camera.js';
 
@@ -12,8 +13,8 @@ const controllers = new WeakMap();
  * An explicit XML threshold requires nonempty descriptors; old binary adapters
  * without techniques remain usable only when no threshold was requested.
  * Techniques are retained for transaction rollback even when not mesh.material.
- * The supported strategy is OGRE's default distance_sphere, without reference
- * viewport adjustment. Custom strategies and cloned graphs remain unqualified.
+ * The supported strategy is OGRE's default distance_sphere, with optional
+ * camera reference-view adjustment. Custom strategies and cloned graphs remain unqualified.
  * @param {THREE.Object3D} object - Fresh decoded page graph, not yet attached.
  * @param {object[]|undefined} descriptors - Decoded material/bound descriptions.
  * @param {object|undefined} group - Parsed group dimensions and optional threshold.
@@ -48,7 +49,7 @@ export function registerTerrainComposite(object, descriptors, group, context) {
 
 /**
  * Select decoded terrain techniques before Three.js collects render items.
- * Implements distance_sphere: max(0, centreDistance² - scaledRadius²) / lodBias
+ * Implements distance_sphere: max(0, centreDepth² - scaledRadius²) * referenceFactor / lodBias
  * compared with XML distance². Equality selects the composite technique, and
  * signed XML distances are squared like Material::setLodLevels. XML unit/axis
  * conversion on the source parent affects both distance and radius consistently.
@@ -67,8 +68,7 @@ export function updateTerrainComposite(root, camera) {
   root.traverse(object => {
     const controller = controllers.get(object);
     if (!controller) return;
-    const lodCamera = camera.userData.ogreLodCamera ?? camera;
-    check(lodCamera?.isCamera, 'Terrain composite LOD requires a Camera');
+    const lodCamera = lodView(camera);
     const bias = lodCamera.userData.ogreLodBias ?? 1;
     check(Number.isFinite(bias) && bias > 0, 'Invalid terrain composite camera LOD bias');
     const frame = object.parent?.parent;
@@ -77,15 +77,15 @@ export function updateTerrainComposite(root, camera) {
     const unit = Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
     const threshold = controller.distance * unit;
     check(Number.isFinite(threshold * threshold), 'Terrain composite threshold overflows');
-    const eye = ogreWorldPosition(lodCamera);
+    const depth = viewDepth(lodCamera), factor = referenceViewFactor(lodCamera);
     for (const entry of controller.entries) {
       const origin = ogreWorldPosition(entry.origin), radiusScale = ogreWorldScale(entry.origin);
       const radius = entry.radius * Math.max(Math.abs(radiusScale.x), Math.abs(radiusScale.y), Math.abs(radiusScale.z));
-      const distance = eye.distanceToSquared(origin), radiusSquared = radius * radius;
+      const distance = depth(origin), radiusSquared = radius * radius;
       check(Number.isFinite(distance) && Number.isFinite(radiusSquared), 'Terrain composite distance or radius overflows');
-      const value = Math.max(0, distance - radiusSquared) / bias;
+      const value = Math.max(0, distance - radiusSquared) * factor / bias;
       check(Number.isFinite(value), 'Terrain composite biased distance overflows');
-      selections.push([entry, value >= threshold * threshold ? entry.composite : entry.detail]);
+      selections.push([entry, lodBoundary(value) >= lodBoundary(threshold * threshold) ? entry.composite : entry.detail]);
     }
   });
   for (const [entry, material] of selections) { entry.mesh.material = material; entry.lastMaterial = material; }
