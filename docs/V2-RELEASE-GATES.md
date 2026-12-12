@@ -1,5 +1,13 @@
 # V2.0.0 release gates
 
+On 2026-12-12 temporary [submesh binding](MESH-XML-INVENTORY.md#submesh-texture-aliases)
+probes passed 355 Node assertions for borrowed images, indexed records,
+malformed slots and unload. Chromium and Firefox each passed 224 checks
+per WebGL version with Canvas and typed images, reversed sampler indices,
+native layers and XML captures. A second run with a conflicting alias on
+the capture unit passed the same checks, including image request counts.
+These development checks are outside the permanent coverage report.
+
 On 2026-12-12 temporary [portal transfer](SCENE-MANAGERS.md#moving-portals)
 checks covered 3,342 Node assertions and 1,280 checks per browser and WebGL
 version in Chromium and Firefox. The probes exercised transferred homes
@@ -277,7 +285,7 @@ source90*65536. No new formal tests or exclusions; full format/shader/device/clo
 qualification and final coverage remain open. See
 [sky qualification](ENVIRONMENT.md#integrated-sky-families-and-source-queues-development-2026-10-07).
 
-The private package is at **2.0.0-alpha.5**. The stable release gates remain open.
+The private package is at **2.0.0-alpha.6**. The stable release gates remain open.
 This document records blockers, not permission to reduce the requested scope.
 No format-completeness percentage is currently justified.
 

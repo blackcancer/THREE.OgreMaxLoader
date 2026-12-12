@@ -25,17 +25,18 @@ export function registerRenderSampler(texture, description) {
  * supplied by the program adapter, never inferred from untrusted XML.
  * @param {THREE.ShaderMaterial} material - Borrowed program pass.
  * @param {string} slot - Text following the uniform prefix.
+ * @param {string} [code='E_RANGE'] - Error code for the calling XML binding.
  * @returns {{name:string,index:(number|undefined)}} Checked adapter selection.
- * @throws {OgreMaxError} E_RANGE for missing uniforms, malformed slots or bounds.
+ * @throws {OgreMaxError} E_RANGE by default or E_ADAPTER for malformed alias bindings.
  * @internal
  */
-export function samplerSlot(material, slot) {
+export function samplerSlot(material, slot, code = 'E_RANGE') {
   const match = /^([a-zA-Z_]\w*)(?:\[(0|[1-9]\d*)\])?$/.exec(slot);
   const name = match?.[1], index = match?.[2] === undefined ? undefined : Number(match[2]);
   const record = name && material.uniforms && Object.hasOwn(material.uniforms, name) && material.uniforms[name];
-  check(record && typeof record === 'object', 'Render texture slot is unavailable', 'E_RANGE');
+  check(record && typeof record === 'object', 'Render texture slot is unavailable', code);
   if (index !== undefined) check(Array.isArray(record.value) && index < record.value.length,
-    'Render texture sampler array index out of range', 'E_RANGE');
+    'Render texture sampler array index out of range', code);
   return { name, index };
 }
 

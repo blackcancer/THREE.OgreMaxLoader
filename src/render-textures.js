@@ -6,7 +6,7 @@ import { CubeViews } from './cube-views.js';
 import * as THREE from 'three';
 import { withResourceLifecycle } from './resource-lifecycle.js';
 import { OgreMaxError, attr, bool, check, child, children, color, integer, number, required, unsupported, unsupportedAttributes, vector } from './xml.js';
-import { cloneMaterial, materialVariantOf } from './material-variants.js';
+import { cloneMaterial, materialVariantOf, originalMaterial } from './material-variants.js';
 import { checkedPlane, scenePlane, movableWorldPlane, bindDetachedPlanes } from './scene-planes.js';
 import { prepareOgreReflection, applyOgreReflectionCamera } from './reflection-matrix.js';
 import { renderWithReflectionWinding } from './reflection-winding.js';
@@ -413,6 +413,9 @@ export class RenderTextures {
       // last declaration, matching bindMaterial traversal in document order.
       for (const binding of description.materials) {
         const { name: material, technique, pass, textureUnit } = binding;
+        const bindings = context.materialBindings ??= new Map();
+        if (!bindings.has(material)) bindings.set(material, []);
+        bindings.get(material).push(binding);
         (context.textureAssignments ??= new Map()).set(JSON.stringify([material, technique, pass, textureUnit]), name);
       }
       const depthSlices = convertedDepth ? new DepthTextureSlices(context, stencil) : undefined;
@@ -576,6 +579,8 @@ export class RenderTextures {
    * ogreProjection uniform retains the last projected binding. A cube bound to
    * an ordinary native texture unit activates environmental reflection on that pass.
    * Converted layered passes also accept WebGL2 volumes with XML UVW coordinates.
+   * Submesh aliases follow the selected source pass by identity. This also
+   * updates indexed sampler arrays and projective matrices on owned variants.
    * @param {object} entry - Target descriptor.
    * @param {OgreRenderTextureMaterialBinding} binding - Decoded binding selection.
    * @returns {void}
@@ -583,7 +588,7 @@ export class RenderTextures {
    * incompatible native sampler dimensionality.
    */
   bindMaterial(entry, binding) {
-    const source = this.context.material(binding.name);
+    const source = this.context.materials?.get(binding.name) ?? this.context.material(binding.name);
     const techniqueIndex = binding.technique;
     const technique = materialTechnique(source, techniqueIndex);
     const passIndex = binding.pass;
@@ -602,7 +607,10 @@ export class RenderTextures {
       `Render texture type ${entry.kind} needs a compatible material sampler`, 'E_UNSUPPORTED');
     const clones = new WeakMap(), configured = new WeakSet();
     const configure = original => {
-      if (configured.has(original) || !materialVariantOf(original, pass)) return original;
+      // Alias libraries own their schemes and passes. Only XML target
+      // bindings follow the source pass across this independent identity.
+      const sourcePass = this.context.aliasPasses?.get(originalMaterial(original)) ?? original;
+      if (configured.has(original) || !materialVariantOf(sourcePass, pass)) return original;
       if (clones.has(original)) return clones.get(original);
       const material = cloneMaterial(original);
       this.context.allocated.add(material);

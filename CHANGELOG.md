@@ -9,6 +9,14 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.6] – 2026-12-12
+
+Private development build. Stable release qualification is still open.
+
+- Keep unchanged submesh texture units live across material variants.
+  Support indexed adapter samplers and apply XML render targets to derived
+  passes without requesting images hidden by the target.
+
 - Transfer moving PCZ portals and antiportals between zones with the optional
   `trackPortals` setting. Inspect accepted endpoints with `getOgrePortalConnection`.
 - Resolve DotScene octree material slots through the scene library, mapped

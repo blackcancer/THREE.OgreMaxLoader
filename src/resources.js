@@ -150,6 +150,7 @@ export class Resources {
     this.activatedMaterials = new WeakSet();
     this.hasAliasDefaults = false;
     this.aliasMaterials = new WeakMap();
+    this.aliasPasses = new WeakMap();
     this.sceneManagerFactories = configuration.sceneManagerFactories;
     this.namedTextures = new Map();
     this.borrowed = new Set(this.materials.values());
@@ -581,7 +582,7 @@ export class Resources {
     // empty array would turn a previously pending/failed load into apparent success.
     this.convertedXML.clear();
     this.files.clear(); this.materialScripts.clear();
-    this.materials.clear(); this.namedTextures.clear(); this.textureAssignments?.clear();
+    this.materials.clear(); this.namedTextures.clear(); this.textureAssignments?.clear(); this.materialBindings?.clear();
     this.locations.listed.clear(); this.locations.files.clear(); this.locations.entries.length = 0; this.locations.mounted.clear();
     if (failed && arguments.length === 0) throw failure;
   }
@@ -600,6 +601,18 @@ export class Resources {
     }
     const material = this.materials.get(name);
     check(material, `Unknown material ${name}`, 'E_FORMAT');
+    return this.activateMaterial(material);
+  }
+  /**
+   * Resolve only deferred images reachable from this library. A derived
+   * submesh pass can share an unchanged default with the source or another
+   * variant. Transfer each pending image to the completion barrier once.
+   * @param {THREE.Material} material - Selected library root.
+   * @returns {THREE.Material} The same root with image loads scheduled.
+   * @throws {OgreMaxError} For synchronous resource resolution failures.
+   * @internal
+   */
+  activateMaterial(material) {
     if (!this.hasAliasDefaults || this.activatedMaterials.has(material)) return material;
     for (const target of materialGPUResources(material)) {
       const entry = this.aliasDefaults.get(target);

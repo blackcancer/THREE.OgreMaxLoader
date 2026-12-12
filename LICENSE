@@ -11,6 +11,9 @@ Third-party material retains its own licence:
 - Source render-window defaults and shadow size selection follow the 2011
   OgreMax scene reader and utilities by AND Entertainment.
   Portions of this work provided by OgreMax (www.ogremax.com).
+- Submesh texture substitutions reference OGRE 1.7.4
+  SubMesh::updateMaterialUsingTextureAliases (OGRE Team, MIT).
+  The Three.js sampler and image lifetime handling is local code.
 - The OGRE 1.7.4 mesh DTD and its generated validation table retain the
   MIT licence of Torus Knot Software Ltd (2000-2011). See docs/reference/LICENSE
   for source attribution and permission terms.

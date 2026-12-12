@@ -290,6 +290,7 @@ export function materialRecipe(material) {
  * Convert a parsed script or one isolated definition with mesh overrides.
  * @param {object[]} ast - Material syntax trees.
  * @param {object} context - Conversion options, texture factory and alias map.
+ * @param {function(number,number,number):THREE.Texture|undefined} [context.inheritTexture] - Lookup of unchanged source units by technique, pass and ordinal.
  * @returns {THREE.Material[]} Selected techniques with complete pass libraries.
  * @internal
  */
@@ -498,11 +499,29 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
   if (context.profile === 'starmade' && emissive) slot = 'emissiveMap';
   else if (context.profile === 'starmade' && /_nrm/i.test(name)) slot = 'normalMap';
   if (material[slot]) diagnostic({ command: 'multitexture', args: [name], children: [] });
-  const map = name ? context.texture(name, alias) : new THREE.Texture();
-  if (!name) context.allocated?.add(map);
+  // Retain the actual texture, including caller edits and pending images.
+  // Never replay script setters on a borrowed texture. Capture units need
+  // their own sampling descriptors, rebuilt below from the original script.
+  const inherited = !assigned && !context.textureAliases?.has(alias)
+    ? context.inheritTexture?.(ogreTechniqueIndex, ogrePassIndex, index) : undefined;
+  const map = inherited ?? (name ? context.texture(name, alias) : new THREE.Texture());
+  if (!name && !inherited) context.allocated?.add(map);
   // A named render target is a shared publication. Its UV transform belongs
   // to the texture unit, independently of other consumers of the same image.
   const capture = layer && (map.isRenderTargetTexture || map.isDepthTexture);
+  material[slot] = map;
+  (material.userData.ogreTextureSlots ||= []).push(slot);
+  if (slot === 'emissiveMap' && material.emissive) material.emissive.setRGB(1, 1, 1);
+  if (inherited && !capture) {
+    if (layer) {
+      for (const { command, args } of node.children) {
+        if (command === 'tex_coord_set') layer.channel = numeric(args[0]);
+        if (command === 'colour_op_multipass_fallback') (material.userData.ogreMultipassFallback ||= {})[slot] = blendPair(args);
+      }
+      if (layer.channel > 3) layer.custom = true;
+    }
+    return;
+  }
   const transform = capture ? {
     offset: new THREE.Vector2(), repeat: new THREE.Vector2(1, 1), center: new THREE.Vector2(), rotation: 0
   } : map;
@@ -511,14 +530,11 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
     isRenderTargetTexture: true, isDepthTexture: map.isDepthTexture, format: map.format,
     userData: map.userData, anisotropy: 1, address: ['wrap', 'wrap', 'wrap'], border: [0, 0, 0, 1]
   } : map;
-  map.flipY = false;
-  map.colorSpace = slot === 'normalMap' || map.isRenderTargetTexture || map.isDepthTexture ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  if (!inherited) map.flipY = false;
+  if (!inherited) map.colorSpace = slot === 'normalMap' || map.isRenderTargetTexture || map.isDepthTexture ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   settings.wrapS = settings.wrapT = THREE.RepeatWrapping;
   if (map.isData3DTexture) settings.wrapR = THREE.RepeatWrapping;
   filtering(['bilinear'], settings);
-  material[slot] = map;
-  (material.userData.ogreTextureSlots ||= []).push(slot);
-  if (slot === 'emissiveMap' && material.emissive) material.emissive.setRGB(1, 1, 1);
   for (const directive of node.children) {
     const { command, args } = directive;
     switch (command) {

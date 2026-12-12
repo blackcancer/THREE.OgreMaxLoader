@@ -43,9 +43,29 @@ pass.userData.ogreTextureAliases = ['body', 'trim'];
 pass.userData.ogreTextureSlots = ['uniform:baseColour', 'uniform:edgeColour'];
 ```
 
-Each binding targets an existing texture property or a single sampler
-uniform. Slot zero defaults to `map`. A null alias skips a unit. The loader
-copies the pass graph and replaces the affected uniform records. Borrowed
+Each binding targets an existing texture property, a sampler uniform or
+an indexed sampler. Slot zero defaults to `map`. A null alias skips a unit.
+For a GLSL `uniform sampler2D images[2]` declaration, use the following
+bindings instead of the two scalar uniforms above.
+
+```js
+pass.uniforms.images = { value: [bodyTexture, trimTexture] };
+pass.userData.ogreTextureSlots = ['uniform:images[0]', 'uniform:images[1]'];
+```
+
+Indices start at zero. Each selected entry must already contain a texture
+or null. A missing element, a leading zero such as `[01]`, a negative
+index or a non-texture value raises `E_ADAPTER`. Derived passes copy the
+affected record and array, set `needsUpdate` on that record and retain
+other textures by identity. The caller owns the original pass and images.
+An XML render target on the same unit overrides the alias. This also
+applies to projected bindings on derived passes. No request is made for
+an alias image hidden by that assignment.
+
+Converted script variants reuse unchanged unit textures by technique,
+pass and unit. This preserves application edits, including UV transforms,
+and shares a pending default image across variants. An image failure still
+rejects the load if any reachable unit uses that image. Borrowed
 materials stay caller-owned. Resource adapters remain responsible for
 specialized animated and cubic source images and GPU programs.
 

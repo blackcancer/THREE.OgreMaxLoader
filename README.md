@@ -1,6 +1,6 @@
 # OgreMax XML Loader for Three.js
 
-**2.0.0-alpha.5** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
+**2.0.0-alpha.6** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
 meshes, skeleton and vertex animations, and common scene elements to Three.js
 objects. **Complete OgreMax format coverage is not yet achieved.** See the
 [compatibility matrix](docs/COMPATIBILITY.md) for implemented behavior, known gaps,
@@ -186,7 +186,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `ogreMaxVersion` | Exporter version for OgreMax XML without a declared version. Empty uses legacy compatibility defaults. Referenced models can inherit their source document's version. [Versioned flags and ordering](docs/FLAGS.md#versioned-movable-masks) |
 | `sourceRenderSystem` | Optional [source windows and capabilities](docs/PIXEL-FORMATS.md#source-render-windows) for omitted XML pixel formats and [shadow size selection](docs/SHADOWS.md#source-shadow-texture-size). |
 | `lightingMode` | `'ogre'` (default) activates imported point/spot distance and cone attenuation; `'three'` keeps native falloff. See [lighting contract](docs/LIGHTING.md). |
-| `meshSchema` | `current` (default) or `ogre1.7` for structural validation. The mesh reader supports [legacy texture aliases](docs/MESH-XML-INVENTORY.md#submesh-texture-aliases) in both modes. |
+| `meshSchema` | `current` (default) or `ogre1.7` for structural validation. The mesh reader supports [legacy texture aliases](docs/MESH-XML-INVENTORY.md#submesh-texture-aliases) in both modes, including indexed shader slots such as `uniform:images[1]`. |
 | `xmlValidation` | `off` (default), `warn` or `error` for [offline mesh, skeleton and DotScene validation](docs/XML-VALIDATION.md). Use `inspectOgreXML(xml)` for a standalone report. |
 | `strict` | Reject reported unsupported features instead of collecting diagnostics. Not complete schema validation. |
 | `diagnostics` | Unsupported-feature and callback-exception details from the last completed operation. |
