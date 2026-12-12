@@ -246,7 +246,7 @@ source90*65536. No new formal tests or exclusions; full format/shader/device/clo
 qualification and final coverage remain open. See
 [sky qualification](ENVIRONMENT.md#integrated-sky-families-and-source-queues-development-2026-10-07).
 
-Status: **not ready**. The package remains private at 2.0.0-alpha.1.
+The private package is at **2.0.0-alpha.3**. The stable release gates remain open.
 This document records blockers, not permission to reduce the requested scope.
 No format-completeness percentage is currently justified.
 

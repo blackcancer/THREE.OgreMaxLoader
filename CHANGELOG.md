@@ -9,7 +9,17 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.3] – 2026-12-12
+
+Private development checkpoint. Permanent regression coverage and the
+[stable release checks](docs/V2-RELEASE-GATES.md) remain open.
+
 ### Added
+
+- Configure PCZ enclosures and the outdoor sky zone. Resolve a world point
+  with `findOgreZoneForPoint` and exclude a single node from spatial queries.
+- Filter by `OgreQueryType` independently of XML query flags. Select source
+  factory/name order with `registryOrder`.
 
 - Configure a perspective LOD reference view and per-camera distance cutoffs.
   Meshes, instances and reflections follow live observer changes. Distance
@@ -21,6 +31,8 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ### Fixed
 
+- Apply PCZ enclosure and bone-attachment predicates to spatial queries.
+  Keep XML skies out of BSP and PCZ movable filtering.
 - Fit texture shadows and assign light slots using the active mesh level.
   Keep custom receiver bounds stable across frames and sample deformed
   vertices once per configuration across lights and PSSM splits.

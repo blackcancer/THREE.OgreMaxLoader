@@ -204,7 +204,7 @@ initialize zones in the exact-name factory. This follows the separation
 between manager creation and scene initialization in the
 [OGRE PCZ manual](https://ogrecave.github.io/ogre/api/latest/pczscenemanager.html).
 The loader computes visibility and spatial queries. The application supplies
-zone membership and the connections. An empty `portalConnectedZones` element
+connections and either membership or world enclosures. An empty `portalConnectedZones` element
 does not initialize a manager. The [OgreMax reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1308-L1315)
 has no implementation for its contents.
 
@@ -240,7 +240,7 @@ loader.sceneManagerFactories.set('PCZSceneManager', () => ({
 
 Use `renderOgreScene(renderer, scene, camera)` or an XML texture update.
 Each view begins at the camera's home zone. A movable can have a home and
-visitor zones. Returning undefined selects the default. The callback receives
+visitor zones. Returning undefined requests enclosure lookup. The callback receives
 the object and the scene. The loader passes movable owners, including plane
 and entity holders. It tests their live world bounding boxes, respecting
 existing visibility and camera layers. Nested views recover the outer
@@ -261,13 +261,66 @@ during factory preparation. For moving doors use a synchronous
 as its camera. Invalid links or memberships raise `E_FACTORY`. Independent
 paths can reveal different objects in one zone. Cycles stop at an ancestor.
 
+### Enclosures and sky selection
+
+The [OGRE PCZ manual](https://ogrecave.github.io/ogre/api/latest/pczscenemanager.html)
+describes enclosure nodes and a zone for the sky. Supply their final world
+boxes in the factory. For example, an interior room and an outdoor sky can
+use the following configuration inside the factory result.
+
+```js
+const portalZones = {
+  zones: ['outdoors', 'room'],
+  defaultZone: 'outdoors',
+  skyZone: 'outdoors',
+  enclosures: new Map([
+    ['room', new THREE.Box3(new THREE.Vector3(-4, 0, 0), new THREE.Vector3(4, 3, 8))]
+  ]),
+  portals: [
+    { from: 'room', to: 'outdoors', corners: doorway },
+    { from: 'outdoors', to: 'room', corners: doorway.slice().reverse() }
+  ]
+}
+```
+
+With `enclosures`, the membership callback is optional. Its explicit results
+take priority. Static maps and boxes are copied at setup. A synchronous
+`enclosures(scene, camera)` provider may return a fresh Map for moving
+rooms. The camera is undefined during queries and point lookups. Each box
+must be nonempty and finite with representable Float32 volume. Invalid
+factory data raises `E_FACTORY`.
+
+`findOgreZoneForPoint(scene, worldPoint)` returns the smallest enclosing
+zone, including points on a face. Equal volumes use OGRE UTF-8 name order.
+The fallback is `defaultZone`. This lookup leaves tracked membership alone.
+With tracking disabled, automatic assignments follow current enclosures.
+With tracking enabled, the box supplies a starting home. A later move across
+a closed door retains that home until a valid transition or explicit relocation.
+The point lookup may therefore differ from `getOgreZoneMembership`.
+
+The optional `skyZone` must be visible to draw XML sky boxes, planes and
+domes. A visible doorway suffices. Disabling an individual sky still wins.
+Camera-relative sky faces stay outside BSP and PCZ movable queries and
+therefore never become independent room members. Each view restores the
+previous flags, including when a nested render or provider fails.
+
+The [OGRE 1.7.4 source archive](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz)
+defines these decisions in OgrePCZSceneManager.cpp (findZoneForPoint and
+setSkyZone), OgrePCZone.cpp (getAABB) and OgreDefaultZone.cpp (findVisibleNodes).
+Temporary checks on 2026-12-12 covered 460 enclosure, exclusion, attachment
+and error cases. Another 240 checks covered directed intersection searches,
+visiting objects, disjoint enclosures and invalid providers. The combined zone, sky, light and motion probes passed
+15,784 WebGL checks across Chromium and Firefox, both WebGL versions and
+both projections. These include the 8,064 sky checks. They use factory
+topology and do not establish an exporter-specific XML grammar.
+
 ### Motion and lighting
 
 Both options on `portalZones` default to false. The application supplies the
 topology and any enclosing geometry. These options introduce no XML tags.
 
 - Set `trackMotion: true` to seed each camera, movable and filtered light
-  from `zoneOf`. A changed home seed explicitly relocates that object.
+  from `zoneOf` or enclosure lookup. A changed explicit home seed explicitly relocates that object.
   Subsequent managed views and zoned queries compare world positions.
   Use unique nonblank string `id` values on dynamic doors that can reorder.
   Otherwise the array index identifies a door across observations.
@@ -288,7 +341,7 @@ topology and any enclosing geometry. These options introduce no XML tags.
   lights use the attenuation sphere and distance to each opening's centre.
   Directional lights test their forward half-space. Successive openings clip
   the light path. The resulting list applies to the whole view. Ambient
-  lights and sky keep their existing handling.
+  lights retain their existing handling. Sky selection uses `skyZone`.
 
 On 2026-12-12 temporary motion probes checked 152 assignments, rejected
 32 invalid links and checked recovery after callback failures. Chromium and
@@ -409,8 +462,8 @@ its expected shadow controls with GL0 after the new bound-liveness scopes.
 
 No octree XML field grammar is invented by this runtime index. The published
 reader's octree/portal functions are unfinished, and complete exporter grammar
-remains to establish. Open runtime behavior includes automatic zone transitions,
-specialized factory masks, attachment and factory traversal order, and broader
+remains to establish. Open runtime work includes moving portal topology between zones,
+region-level batch query identity, custom factory registration and broader
 combinations of terrain/BSP rendering and shadow-caster culling. BSP shader,
 patch, lightmap and sky conversion belong to the binary-resource adapter.
 

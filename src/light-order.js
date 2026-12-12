@@ -6,13 +6,12 @@ const f = Math.fround;
  * Compare valid XML names in the byte order of an OGRE UTF-8 String map.
  * UTF-8 preserves scalar order. Native UTF-16 string comparisons instead
  * place supplementary characters ahead of U+E000 through U+FFFF.
- * @param {THREE.Light} left - First named light.
- * @param {THREE.Light} right - Second named light.
+ * @param {string} a - First name.
+ * @param {string} b - Second name.
  * @returns {number} Negative, zero or positive in source map order.
  * @internal
  */
-function compareNames(left, right) {
-  const a = left.name, b = right.name;
+export function compareOgreNames(a, b) {
   for (let i = 0; i < a.length && i < b.length;) {
     const x = a.codePointAt(i), y = b.codePointAt(i);
     if (x !== y) return x - y;
@@ -39,7 +38,7 @@ export function orderSceneLights(lights) {
     named.push(light);
     slots.push(i);
   }
-  named.sort(compareNames);
+  named.sort((left, right) => compareOgreNames(left.name, right.name));
   for (let i = 0; i < slots.length; i++) lights[slots[i]] = named[i];
 }
 

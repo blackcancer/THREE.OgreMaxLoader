@@ -1,5 +1,6 @@
+import { compareOgreNames } from './light-order.js';
 import { portalConfiguration } from './manager-view.js';
-import { portalCandidates } from './portal-zones.js';
+import { portalQuery, portalZoneAt } from './portal-zones.js';
 import * as THREE from 'three';
 import { spatialCandidates, spatialSphereUsesBox } from './spatial-index.js';
 import { check } from './xml.js';
@@ -11,6 +12,74 @@ const kinds = ['entity', 'camera', 'light', 'billboardSet', 'particleSystem', 't
 const defaultKinds = ['entity'];
 const finiteVector = value => value?.isVector3 && value.toArray().every(Number.isFinite);
 const maskValue = value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
+/**
+ * OGRE 1.7.4 SceneManager query-type bits. Combine values with unsigned
+ * bitwise OR, e.g. (OgreQueryType.ENTITY | OgreQueryType.WORLD_GEOMETRY) >>> 0.
+ * A queryTypeMask filters factory classes independently of XML queryFlags.
+ * User factories can supply their own bits below FRUSTUM in the owner's
+ * userData.ogreQueryTypeFlags. A zero value matches no direct candidates.
+ * @enum {number}
+ * @readonly
+ * @see https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz
+ */
+export const OgreQueryType = Object.freeze({
+  WORLD_GEOMETRY: 0x80000000,
+  ENTITY: 0x40000000,
+  FX: 0x20000000,
+  STATIC_GEOMETRY: 0x10000000,
+  LIGHT: 0x08000000,
+  FRUSTUM: 0x04000000,
+  ALL: 0xffffffff
+});
+
+const factoryBits = {
+  entity: OgreQueryType.ENTITY, camera: OgreQueryType.FRUSTUM, light: OgreQueryType.LIGHT,
+  billboardSet: OgreQueryType.FX, particleSystem: OgreQueryType.FX, terrain: OgreQueryType.WORLD_GEOMETRY
+};
+
+/**
+ * Resolve factory bits for an existing graph-bound owner. Explicit batch
+ * members and merged draws inherit the region's class. OGRE 1.7.4's
+ * BatchInstance has no factory and uses MovableObject's all-bits fallback.
+ * Synthetic per-entity batches keep the source Entity type.
+ * @param {THREE.Object3D} object - Current movable owner.
+ * @param {string} type - Bridge kind from the XML or native drawable.
+ * @param {number|undefined} batch - Enclosing explicit manager's type.
+ * @returns {number} Validated unsigned query type flags.
+ * @throws {OgreMaxError} E_RANGE for an invalid application flag.
+ * @internal
+ */
+function queryTypeFlags(object, type, batch) {
+  const override = object.userData.ogreQueryTypeFlags;
+  if (override === undefined) return type === 'entity' && batch !== undefined ? batch : factoryBits[type];
+  check(maskValue(override), 'Invalid movable query type flags', 'E_RANGE');
+  return override;
+}
+
+const factories = { billboardSet: 'BillboardSet', entity: 'Entity', light: 'Light', particleSystem: 'ParticleSystem' };
+
+/**
+ * Reconstruct the UTF-8 map traversal used by Root, SceneManager and Entity.
+ * Named imported objects occupy source slots. Keep anonymous draws, native
+ * additions and kinds outside the OGRE movable registry in graph order.
+ * @param {object[]} records - Independent records with live owners.
+ * @param {boolean} [children=false] - Sort an Entity child map by name alone.
+ * @returns {object[]} Shallow copy with named slots in registry order.
+ * @internal
+ */
+function registryOrder(records, children = false) {
+  const slots = [], named = [], sorted = records.slice();
+  for (const [index, record] of records.entries()) {
+    const { object, type } = record;
+    if (!object.userData.ogre || !factories[type] || typeof object.name !== 'string' || !object.name) continue;
+    slots.push(index); named.push(record);
+  }
+  named.sort((a, b) => (!children && compareOgreNames(factories[a.type], factories[b.type])) ||
+    compareOgreNames(a.object.name, b.object.name));
+  for (const [index, slot] of slots.entries()) sorted[slot] = named[index];
+  return sorted;
+}
 
 /**
  * Map a descendant frame into an owner's frame, retaining singular source scales.
@@ -97,11 +166,11 @@ export function baseBounds(owner) {
  * Billboards expand centres by the set's default maximum dimension, even if an
  * individual billboard overrides it. Visibility/layers do not affect queries.
  * Native drawables and adapted terrain/particles use base geometry as an explicit
- * bridge; specialized payload bounds, factory masks, batch regions, skeleton-box
+ * bridge; specialized payload bounds, batch regions, skeleton-box
  * overrides and arbitrary graph-controller/device parity remain separate gates.
  * Only matrix caches may update; no geometry/material bounds or XML are changed.
  * @param {THREE.Object3D} root - Query graph scope; detached outsiders are excluded.
- * @returns {Array<{object: THREE.Object3D, type: string, queryFlags: number, box: THREE.Box3, sphere: THREE.Sphere}>}
+ * @returns {Array<{object: THREE.Object3D, type: string, queryFlags: number, typeFlags: number, box: THREE.Box3, sphere: THREE.Sphere}>}
  * Owned bounds with live object references, in graph order.
  * @throws {OgreMaxError} For invalid masks, transforms, vertices or source bounds.
  * E_RUNTIME rejects disposed imported operations and unload during bound work.
@@ -114,7 +183,7 @@ export function getOgreQueryBounds(root) {
  * @typedef {object} OgreShadowCasterBounds
  * @property {object[]} bounds - Current movable bound records.
  * @property {Map<THREE.Object3D,THREE.Object3D>} [attachments] - Bone attachment
- * to Entity owner associations for the named octree managers.
+ * to Entity owner associations for the named octree and PCZ managers.
  * @internal
  */
 
@@ -132,7 +201,7 @@ export function getOgreQueryBounds(root) {
  */
 export function getOgreShadowCasterBounds(root) {
   return withResourceLifecycle(root, () => {
-    const attachments = spatialSphereUsesBox(root) ? new Map() : undefined;
+    const attachments = (spatialSphereUsesBox(root) || portalConfiguration(root)) ? new Map() : undefined;
     return { bounds: collectQueryBounds(root, true, false, attachments), attachments };
   });
 }
@@ -155,11 +224,11 @@ export function getOgreShadowCasterBounds(root) {
 export function queryOgreShadowCasters(root, { bounds, attachments }, query) {
   const mask = 0xffffffff;
   const direct = bounds.filter(record => !attachments?.has(record.object) && (record.queryFlags & mask) !== 0);
-  if (attachments) return executeOctreeQuery(bounds, spatialCandidates(root, direct, query), attachments, query, mask);
-  if (query.type === 'box' || portalConfiguration(root)) {
+  if (attachments) return executeNodeQuery(root, bounds, spatialCandidates(root, direct, query), attachments, query, mask);
+  if (query.type === 'box') {
     return spatialCandidates(root, direct, query).filter(record => regionHit(record, query, true));
   }
-  const source = direct.map(record => ({ object: record.object, type: record.type, queryFlags: record.queryFlags, box: record.box,
+  const source = direct.map(record => ({ object: record.object, type: record.type, queryFlags: record.queryFlags, typeFlags: record.typeFlags, box: record.box,
     sphere: new THREE.Sphere(record.sphere.center, record.sourceQueryRadius) }));
   const candidates = new Set(spatialCandidates(root, source, query)
     .filter(record => regionHit(record, query, false)).map(record => record.object));
@@ -174,7 +243,15 @@ export function queryOgreShadowCasters(root, { bounds, attachments }, query) {
  * @throws {OgreMaxError} Invalid bounds or disposed operation.
  * @internal
  */
-export function getManagerMovableBounds(root) { return withResourceLifecycle(root, () => collectQueryBounds(root, true, true)); }
+export function getManagerMovableBounds(root) {
+  return withResourceLifecycle(root, () => {
+    const attachments = portalConfiguration(root) ? new Map() : undefined;
+    const records = collectQueryBounds(root, true, true, attachments);
+    // A bone-mounted drawable shares the entity's zone. Its box is already
+    // folded into the owner. Never hide it independently as a second node.
+    return attachments?.size ? records.filter(record => !attachments.has(record.object)) : records;
+  });
+}
 
 /**
  * Common current-graph bound collection for public queries and stencil casters.
@@ -193,8 +270,13 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
   const conversion = shadowOnly && !bsp
     ? root.children.find(child => Object.hasOwn(child.userData, 'ogreUnitScale')) : undefined;
   const sourceScale = conversion?.userData.ogreUnitScale ?? 1;
+  const spatialView = portalConfiguration(root) || hasBspWorld(root);
   while (pending.length) {
-    const { object, owned } = pending.pop(), tag = object.userData.ogre?.tag;
+    const { object, owned, batch } = pending.pop(), tag = object.userData.ogre?.tag;
+    // Camera-relative sky surfaces are environment draws. Treating their
+    // unpositioned vertices as movables can hide an outdoor sky in a PVS
+    // or feed its individual faces to a zone membership callback.
+    if (spatialView && ['skyPlane', 'skyDome', 'skyBox'].includes(tag)) continue;
     if (object === world || object.userData.ogrePass || object.userData.ogreShadowReceiverOverlay) continue;
     let type;
     if (object.isCamera) type = 'camera';
@@ -202,7 +284,9 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
     else if (kinds.includes(tag)) type = tag;
     else if ((tag === 'mesh' && !owned) || ((object.geometry || object.isLOD) && !owned) || tag === 'plane') type = 'entity';
     const aggregate = Boolean(type && !['camera', 'light'].includes(type));
-    pending.push(...object.children.slice().reverse().map(child => ({ object: child, owned: owned || aggregate })));
+    const managerType = tag === 'staticGeometry' ? OgreQueryType.STATIC_GEOMETRY
+      : tag === 'instancedGeometry' ? OgreQueryType.ALL : batch;
+    pending.push(...object.children.slice().reverse().map(child => ({ object: child, owned: owned || aggregate, batch: managerType })));
     if (!type) continue;
     if (shadowOnly && ['camera', 'light'].includes(type)) continue;
     const queryFlags = object.userData.ogreQueryFlags ?? 0xffffffff;
@@ -246,7 +330,7 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
     } else ({ box, radius } = baseBounds(object));
     check(box.isEmpty() || (finiteVector(box.min) && finiteVector(box.max)), 'Invalid local query box');
     check(Number.isFinite(radius), 'Invalid local query radius');
-    records.push({ object, type, queryFlags, localBox: box, frame, frameOwner, radius });
+    records.push({ object, type, queryFlags, typeFlags: queryTypeFlags(object, type, batch), localBox: box, frame, frameOwner, radius });
   }
   // Records follow graph order, so the descendants already have final bounds
   // when their nearest movable owner absorbs them.
@@ -262,11 +346,11 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
     owner.localBox.union(record.localBox.clone().applyMatrix4(relativeFrame(parent, record.frameOwner)));
     if (bone) attachments?.set(record.object, parent);
   }
-  return records.map(({ object, type, queryFlags, localBox, frame, radius }) => {
+  return records.map(({ object, type, queryFlags, typeFlags, localBox, frame, radius }) => {
     const box = localBox.clone().applyMatrix4(frame), center = new THREE.Vector3().setFromMatrixPosition(frame);
     const sphere = new THREE.Sphere(center, radius * frame.getMaxScaleOnAxis());
     check((box.isEmpty() || (finiteVector(box.min) && finiteVector(box.max))) && Number.isFinite(sphere.radius), 'World query bounds overflow');
-    const record = { object, type, queryFlags, box, sphere, ...(bsp ? { sourceRadius: radius } : {}) };
+    const record = { object, type, queryFlags, typeFlags, box, sphere, ...(bsp ? { sourceRadius: radius } : {}) };
     if (shadowOnly && !bsp) {
       let owner = object;
       if (conversion) while (owner.parent && owner.parent !== root) owner = owner.parent;
@@ -343,8 +427,8 @@ function regionHit(record, query, sphereBoxes, volume) {
 }
 
 /**
- * Retain direct SceneNode and Entity-child identities for exact octree
- * managers. Source SceneNode boxes include direct movables even if their
+ * Retain direct SceneNode and Entity-child identities for octree and
+ * portal managers. Source SceneNode boxes include direct movables even if their
  * query masks exclude them. Bone-mounted movables are visited through the
  * containing Entity instead of occupying independent octree cells.
  * @param {object[]} bounds - All current movable bounds in graph order.
@@ -353,7 +437,7 @@ function regionHit(record, query, sphereBoxes, volume) {
  * @returns {{byOwner: Map, nodes: Map}} Attachment sets and node envelopes.
  * @internal
  */
-function octreeQueryOwners(bounds, attachments, nodeBounds) {
+function sceneQueryOwners(bounds, attachments, nodeBounds) {
   const byOwner = new Map(), nodes = new Map();
   for (const record of bounds) {
     const owner = attachments.get(record.object);
@@ -372,7 +456,7 @@ function octreeQueryOwners(bounds, attachments, nodeBounds) {
 }
 
 /**
- * Evaluate the five specialized query families of the named octree managers.
+ * Evaluate the shared query families of the octree and PCZ managers.
  * Direct region/ray results require both filters. A hit Entity can publish its
  * directly attached movables using only their query bits. Its box query
  * publishes them without another geometry test. The volume list consumes a
@@ -380,17 +464,27 @@ function octreeQueryOwners(bounds, attachments, nodeBounds) {
  * Intersection samples all outer movables, applying filters only to the
  * direct inner candidate and the child's query mask. Source visitation marks
  * pairs even if the inner candidate was filtered. The bridge deduplicates
- * reported pairs and uses stable graph order for outer candidates.
+ * reported pairs and uses graph order for outer candidates by default.
+ * PCZ traversal additionally clips searches by enclosure and portal before
+ * the first accepted volume or the directed pair visitation decision.
+ * @param {THREE.Scene} root - Owning scene.
  * @param {object[]} bounds - Current movable records before filters.
  * @param {object[]} direct - Eligible direct records after broad phase.
  * @param {Map<THREE.Object3D, THREE.Object3D>} attachments - Bone ownership.
  * @param {object} query - Validated public shape.
  * @param {number} mask - Unsigned source query mask.
+ * @param {string} [start] - PCZ start zone for non-intersection queries.
+ * @param {boolean} [ordered=false] - Use the OGRE factory and child map order.
  * @returns {object[]} Independent bounded results in traversal order.
  * @internal
  */
-function executeOctreeQuery(bounds, direct, attachments, query, mask) {
-  const { byOwner, nodes } = octreeQueryOwners(bounds, attachments, query.type === 'volumes');
+function executeNodeQuery(root, bounds, direct, attachments, query, mask, start, ordered = false) {
+  const portals = portalConfiguration(root);
+  const search = portals && portalQuery(portals, root,
+    query.type === 'intersection' ? bounds.filter(record => !attachments.has(record.object)) : direct,
+    query, start, (box, shape) => regionHit({ box }, shape, true));
+  const { byOwner, nodes } = sceneQueryOwners(bounds, attachments, query.type === 'volumes');
+  if (ordered) for (const [owner, children] of byOwner) byOwner.set(owner, registryOrder(children, true));
   const results = [];
   if (query.type === 'intersection') {
     const seen = new Map(), order = new Map(bounds.map((record, index) => [record, index]));
@@ -400,12 +494,22 @@ function executeOctreeQuery(bounds, direct, attachments, query, mask) {
       seen.get(first).add(second);
       results.push({ first, second });
     };
+    const visited = new Map();
     for (const [index, first] of bounds.entries()) {
+      if (first.box.isEmpty()) continue;
+      let owner = first.object;
+      while (attachments.has(owner)) owner = attachments.get(owner);
+      const accepts = search?.({ type: 'box', box: first.box }, owner);
+      // A reverse path may be the only route between two homes. Retain
+      // the zone predicate instead of a quadratic set of candidate pairs.
+      if (accepts) visited.set(first, accepts);
       const attached = attachments.has(first.object);
       for (const second of direct) {
         // Intersecting direct AABBs also intersect both owning node AABBs.
         // The earlier direction has already been visited even if filtered.
-        if (first === second || (!attached && order.get(second) < index) || !first.box.intersectsBox(second.box)) continue;
+        if (first === second || !first.box.intersectsBox(second.box)) continue;
+        if (accepts ? !accepts(second.object) || (!attached && visited.get(second)?.(first.object))
+          : !attached && order.get(second) < index) continue;
         add(first, second);
         for (const child of byOwner.get(second.object) ?? []) {
           if ((child.queryFlags & mask) !== 0 && first.box.intersectsBox(child.box)) add(first, child);
@@ -415,12 +519,20 @@ function executeOctreeQuery(bounds, direct, attachments, query, mask) {
     return results;
   }
   const selectedVolumes = new Map();
+  const allowed = query.type === 'volumes' ? undefined : search?.(query);
+  const volumes = query.type === 'volumes' && search
+    ? query.volumes.map(volume => search({ type: 'volumes', volumes: [volume] })) : undefined;
   for (const record of direct) {
+    if (allowed && !allowed(record.object)) continue;
     let volume;
     if (query.type === 'volumes') {
       const node = record.object.parent ?? record.object;
-      if (!selectedVolumes.has(node)) selectedVolumes.set(node, query.volumes.find(volume => volumeBox(volume, nodes.get(node))));
-      volume = selectedVolumes.get(node);
+      // A factory can split siblings across different home zones. In that
+      // case each owner also needs a matching zone for the chosen volume.
+      const key = volumes ? record.object : node;
+      if (!selectedVolumes.has(key)) selectedVolumes.set(key, query.volumes.find((value, i) =>
+        (!volumes || volumes[i](record.object)) && volumeBox(value, nodes.get(node))));
+      volume = selectedVolumes.get(key);
       if (!volume) continue;
     }
     const hit = regionHit(record, query, true, volume);
@@ -439,16 +551,17 @@ function executeOctreeQuery(bounds, direct, attachments, query, mask) {
  * Execute generic OGRE query families using XML masks and movable bounds.
  * Ray/box/intersection/plane volumes use AABBs; sphere uses movable spheres,
  * intentionally allowing broad-phase false positives rather than triangle tests.
- * OctreeSceneManager and TerrainSceneManager use the source sphere/AABB
+ * OctreeSceneManager, TerrainSceneManager and registered PCZ use the sphere/AABB
  * predicate. Category/custom managers retain the generic bridge policy.
  * Generic intersection pairs require both members to pass masks/types.
- * Exact octree managers use the source's inner-member filters and apply
+ * Exact octree and configured PCZ managers use inner-member filters and apply
  * parent Entity eligibility to bone-mounted movables. They consume the first
  * matching volume per SceneNode, while other managers OR the volumes.
  * All planes within a volume are ANDed, with source default outside=negative.
  * A movable is returned once even if several volumes hit. Boundaries are inclusive.
- * All inputs/candidate bounds validate before returning any results; no callbacks,
- * renderer, stale persistent index or borrowed resource mutation is involved.
+ * All inputs and candidate bounds validate before returning results. PCZ
+ * enclosure and zone callbacks are synchronous. Tracked memberships advance
+ * on zoned and intersection queries. No renderer is required.
  * Registered spatial scenes use a conservative live broad phase before these
  * exact source predicates; generic graph queries keep the ordinary scan.
  * The ray-only worldFragments option includes a TerrainSceneManager surface
@@ -466,13 +579,19 @@ function executeOctreeQuery(bounds, direct, attachments, query, mask) {
  * ray: THREE.Ray, box: THREE.Box3, sphere: THREE.Sphere, or volumes: array of
  * {planes: THREE.Plane[], outside?: 'negative'|'positive'}.
  * @param {object} [options={}] - queryMask unsigned32 (default all), types named
- * movable filter (default entity; cameras/payloads opt in, lights/effects
- * excluded as in source defaults; empty selects none), sortByDistance boolean
+ * movable filter (default entity, empty selects none), queryTypeMask unsigned32
+ * factory bits (OgreQueryType). An explicit queryTypeMask searches all named
+ * kinds unless types further restricts them. Both filters apply to direct
+ * candidates, before the specialized attachment rules. registryOrder=true
+ * selects OGRE factory/name ordering before masks and pair visitation.
+ * Anonymous and native slots remain stable. sortByDistance boolean
  * (ray only, default false), maxResults nonnegative integer or Infinity, and
  * worldFragments false, true or 'planeBoundedRegion' (default false). The
  * string is supported by BSP ray/intersection queries. true on a BSP
  * intersection selects the same planes. Terrain only supports true for rays.
- * PCZ managers accept a startZone name for ray, box, sphere and volume
+ * PCZ managers accept excludeNode (an Object3D in this graph) to omit a
+ * single node's direct movables and their attachments. Its child nodes remain
+ * eligible. Both excludeNode and startZone apply to ray, box, sphere and volume
  * queries. Omission searches all zones. Intersections start at each home.
  * @returns {object[]} Owned bound records, ray hits with distance, or intersection
  * pairs. A world ray hit has object, type 'terrain', distance and fragment of
@@ -507,11 +626,21 @@ function executeSceneQuery(root, query, options) {
   check(Object.keys(query).every(name => name === 'type' || name === shapeFields[query.type]), 'Unknown scene query field', 'E_UNSUPPORTED');
   const portals = portalConfiguration(root);
   const start = Object.hasOwn(options, 'startZone') ? options.startZone : undefined;
-  check(Object.keys(options).every(name => ['queryMask', 'types', 'maxResults', 'sortByDistance', 'worldFragments'].includes(name)
-    || (name === 'startZone' && portals && query.type !== 'intersection')), 'Unknown scene query option', 'E_UNSUPPORTED');
-  const { queryMask: mask = 0xffffffff, types = defaultKinds, maxResults: maximum = Infinity,
+  const exclude = Object.hasOwn(options, 'excludeNode') ? options.excludeNode : undefined;
+  check(Object.keys(options).every(name => ['queryMask', 'queryTypeMask', 'registryOrder', 'types', 'maxResults', 'sortByDistance', 'worldFragments'].includes(name)
+    || (['startZone', 'excludeNode'].includes(name) && portals && query.type !== 'intersection')), 'Unknown scene query option', 'E_UNSUPPORTED');
+  if (exclude !== undefined) {
+    check(exclude instanceof THREE.Object3D, 'Invalid PCZ exclusion node', 'E_RANGE');
+    let ancestor = exclude;
+    while (ancestor && ancestor !== root) ancestor = ancestor.parent;
+    check(ancestor === root, 'PCZ exclusion node belongs to a different graph', 'E_RANGE');
+  }
+  const { queryMask: mask = 0xffffffff, registryOrder: ordered = false, queryTypeMask, types = queryTypeMask === undefined ? defaultKinds : kinds,
+    maxResults: maximum = Infinity,
     sortByDistance: sort = false, worldFragments = false } = options;
+  check(typeof ordered === 'boolean', 'Invalid query registry ordering');
   check(maskValue(mask), 'Invalid scene query mask', 'E_RANGE');
+  check(queryTypeMask === undefined || maskValue(queryTypeMask), 'Invalid scene query type mask', 'E_RANGE');
   check(Array.isArray(types) && Array.from(types).every(type => kinds.includes(type)), 'Invalid scene query types', 'E_UNSUPPORTED');
   check(maximum === Infinity || (Number.isSafeInteger(maximum) && maximum >= 0), 'Invalid scene query limit', 'E_RANGE');
   check(typeof sort === 'boolean' && (!sort || query.type === 'ray'), 'Distance sorting requires a ray query');
@@ -532,16 +661,14 @@ function executeSceneQuery(root, query, options) {
   query = snapshotSceneQuery(query);
   const fragment = worldFragments && !bspTraversal ? queryTerrainWorldFragment(root, query.ray) : null;
   const sphereBoxes = spatialSphereUsesBox(root);
-  const attachments = sphereBoxes ? new Map() : undefined;
-  const bounds = collectQueryBounds(root, false, bspTraversal, attachments);
-  const candidates = spatialCandidates(root, bounds.filter(record => !attachments?.has(record.object)
-    && (record.queryFlags & mask) !== 0 && types.includes(record.type)), query);
+  const attachments = (sphereBoxes || portals) ? new Map() : undefined;
+  const collected = collectQueryBounds(root, false, bspTraversal, attachments);
+  const bounds = ordered ? registryOrder(collected) : collected;
+  const candidates = spatialCandidates(root, bounds.filter(record => (!exclude || record.object.parent !== exclude) && !attachments?.has(record.object)
+    && (record.queryFlags & mask) !== 0 && types.includes(record.type)
+    && (queryTypeMask === undefined || (record.typeFlags & queryTypeMask) !== 0)), query);
   let results;
-  if (attachments) results = executeOctreeQuery(bounds, candidates, attachments, query, mask);
-  else if (portals) {
-    const selected = portalCandidates(portals, root, candidates, query, start);
-    results = query.type === 'intersection' ? selected : selected.map(record => regionHit(record, query, true)).filter(Boolean);
-  }
+  if (attachments) results = executeNodeQuery(root, bounds, candidates, attachments, query, mask, start, ordered);
   else if (bspTraversal) results = queryBspWorld(root, query, candidates, worldFragments, rayBox);
   else if (query.type === 'intersection') {
     results = [];
@@ -590,5 +717,27 @@ export function getOgreZoneMembership(scene, object) {
   return withResourceLifecycle(scene, () => {
     const state = portalConfiguration(scene)?.history?.get(object);
     return state && Array.from(state.zones);
+  });
+}
+
+/**
+ * Find the smallest PCZ enclosure containing a point in Three.js world units.
+ * Includes boundary points, resolves equal volumes by OGRE name order and
+ * falls back to defaultZone. A dynamic provider receives no camera. No
+ * portal traversal, membership callback or motion history update occurs.
+ * @param {THREE.Scene} scene - Scene with a registered portalZones factory.
+ * @param {THREE.Vector3} point - Finite world point, never modified.
+ * @returns {string} Containing zone or the configured default.
+ * @throws {OgreMaxError} E_UNSUPPORTED without PCZ, E_RANGE for invalid points,
+ * E_FACTORY for invalid provider output or E_RUNTIME after disposal.
+ */
+export function findOgreZoneForPoint(scene, point) {
+  return withResourceLifecycle(scene, () => {
+    const config = portalConfiguration(scene);
+    check(config, 'Point zone lookup requires portalZones', 'E_UNSUPPORTED');
+    check(finiteVector(point), 'Invalid PCZ world position', 'E_RANGE');
+    const world = point.clone();
+    scene.updateWorldMatrix(true, true);
+    return portalZoneAt(config, scene, world);
   });
 }

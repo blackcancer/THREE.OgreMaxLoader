@@ -24,10 +24,13 @@ Third-party material retains its own licence:
 - The Node conversion example invokes an independently installed OGRE
   OgreXMLConverter executable. No converter binary is distributed here.
   The adapter implementation and example are original project code.
-- Portal visibility, motion, lighting and queries reference the OGRE 1.7.4
+- Portal visibility, enclosure assignment, sky selection, motion, lighting
+  and queries reference the OGRE 1.7.4
   PCZSceneManager plugin, copyright (c) 2000-2011 Torus Knot Software Ltd,
   under the MIT notice reproduced in docs/reference/LICENSE. The JavaScript
   scene factory contract and Three.js integration are original work.
+- Query type constants and registry ordering follow OGRE 1.7.4 SceneManager,
+  Root and MovableObject (OGRE Team, MIT). The JavaScript code is original.
 - Shadow texture argument ranges follow OGRE SceneManager (OGRE Team, MIT).
   Shadow publication and recovery use the Three.js r160 WebGLShadowMap
   lifecycle (Three.js authors, MIT) with original project code.

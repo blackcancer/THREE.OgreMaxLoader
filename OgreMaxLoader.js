@@ -1,7 +1,7 @@
 /**
  * @fileoverview Ogre XML conversion and asynchronous dependency loading for Three.js.
  * @author Blackcancer <init-sys-rev@hotmail.com>
- * @version 2.0.0-alpha.2
+ * @version 2.0.0-alpha.3
  * @license CC-BY-3.0
  * @see ./LICENSE for the project licence and third-party notices.
  * @module OgreMaxLoader
@@ -18,7 +18,7 @@ export { applyOgreAttenuation } from './src/light-attenuation.js';
 export { applyOgreRectLighting } from './src/rect-light.js';
 export { applyOgreNativeSpotLighting } from './src/native-spot.js';
 export { bindOgreCustomParameters } from './src/custom-parameters.js';
-export { queryOgreScene, getOgreQueryBounds, getOgreZoneMembership } from './src/scene-queries.js';
+export { OgreQueryType, queryOgreScene, getOgreQueryBounds, getOgreZoneMembership, findOgreZoneForPoint } from './src/scene-queries.js';
 import { markModelChild } from './src/object-names.js';
 export { getOgreMovablePlane, getOgreShadowOptimalPlane } from './src/scene-planes.js';
 export { getOgreObjectByName } from './src/object-names.js';
@@ -443,7 +443,12 @@ export class OgreMaxLoader extends THREE.Loader {
    * managed portal traversal. The portalZones object supplies an array of
    * zone names in zones, a defaultZone name, zoneOf(object, scene) returning
    * the home name or [home, ...visitors], and portals. An undefined membership
-   * selects the default. Cameras require a single home. portals is an array
+   * uses the smallest enclosing zone, falling back to defaultZone. Supply
+   * enclosures as a Map of zone names to world-space THREE.Box3 objects or
+   * a synchronous (scene, camera) provider. With enclosures, zoneOf is
+   * optional. findOgreZoneForPoint resolves a world point independently of
+   * tracked membership. Set skyZone to the zone that must be visible to draw
+   * XML skies. Cameras require a single home. portals is an array
    * or a synchronous (scene, camera) provider, with camera undefined for
    * queries. Each directed link has from, to, optional boolean enabled and
    * one world-space shape (four Vector3 corners wound toward from, Box3 box

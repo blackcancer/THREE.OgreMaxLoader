@@ -497,7 +497,7 @@ export function queryBspWorld(scene, query, records, fragments, rayBox) {
 }
 
 /** @param {object} record Internal movable envelope. @returns {object} Public movable envelope. @internal */
-function publicBounds({ object, type, queryFlags, box, sphere }) { return { object, type, queryFlags, box, sphere }; }
+function publicBounds({ object, type, queryFlags, typeFlags, box, sphere }) { return { object, type, queryFlags, typeFlags, box, sphere }; }
 
 /**
  * Use leaf membership plus source box/box and plane/sphere tests for intersection

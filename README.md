@@ -1,6 +1,6 @@
 # OgreMax XML Loader for Three.js
 
-**2.0.0-alpha.2** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
+**2.0.0-alpha.3** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
 meshes, skeleton and vertex animations, and common scene elements to Three.js
 objects. **Complete OgreMax format coverage is not yet achieved.** See the
 [compatibility matrix](docs/COMPATIBILITY.md) for implemented behavior, known gaps,
@@ -157,6 +157,9 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `getOgreSubMesh(meshRoot, name)` | Exported XML alias lookup, including many-to-one aliases and repeated-name last destinations. Accepts cloned/JSON-restored mesh roots or loaded LOD wrappers (full-detail level). Uses source indices, not cosmetic object names. Pass the specific mesh root, not a containing scene/model. |
 | `updateOgreBillboards(root, camera)` | Refresh camera-dependent XML billboard sorting and group bounds before rendering a model or imported scene nested in an application graph; imported scenes rendered directly do this automatically. |
 | `queryOgreScene(root, query, options)` | Query movable bounds using XML masks. Legacy terrain ray queries can also return a surface point from adapter-decoded heights. [Query contract](docs/SCENE-QUERIES.md) |
+| `OgreQueryType` | [Factory type bits and registry order](docs/SCENE-QUERIES.md#factory-type-bits-and-ordering) for spatial queries. |
+| `findOgreZoneForPoint(scene, point)` | Find the smallest [PCZ enclosure](docs/SCENE-MANAGERS.md#enclosures-and-sky-selection) around a world point. |
+| `getOgreZoneMembership(scene, owner)` | Read the last tracked home and visitor zones without advancing motion. |
 | `getOgreQueryBounds(root)` | Obtain owned movable bound records, including source camera/light origins, billboard defaults and imported base Mesh bounds. |
 | `updateOgreTransparency(root, camera)` | Refresh transparent-object ordering from XML submesh extremes (nearest transformed point) and source-default squared camera distance before rendering an externally nested graph; imported scenes rendered directly do this automatically. `camera.userData.ogreSortMode = 'depth'` selects OGRE's squared view-axis alternative. [Secondary views](docs/MESH-XML-INVENTORY.md#transparent-extrema-and-secondary-views) restore the enclosing draw order. |
 | `exportDirectories` | Optional [OgreMax export folders](docs/RESOURCE-LOCATIONS.md#ogremax-export-directories) relative to the entry document. |

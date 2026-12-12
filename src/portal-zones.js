@@ -1,3 +1,4 @@
+import { compareOgreNames } from './light-order.js';
 import { trackPortalMotion } from './portal-motion.js';
 import { lightSelectionRange, targetLightDirection } from './light-direction.js';
 import * as THREE from 'three';
@@ -70,17 +71,91 @@ function readLinks(values, zones) {
 }
 
 /**
+ * Capture zone enclosures in final world coordinates. OGRE visits its zone
+ * map in name order and replaces a containing box only for a smaller volume.
+ * Round coordinates and volume operations to the default Real precision.
+ * @param {Map<string, THREE.Box3>} values - Application world boxes.
+ * @param {Set<string>} zones - Declared zone names.
+ * @returns {Map<string, object>} Detached boxes ordered by volume and name.
+ * @throws {OgreMaxError} E_FACTORY for invalid keys, boxes or Float32 overflow.
+ * @internal
+ */
+function readEnclosures(values, zones) {
+  if (values instanceof Promise) values.catch(() => {});
+  check(values instanceof Map, 'PCZ enclosures require a Map of world boxes', 'E_FACTORY');
+  const entries = [];
+  for (const [name, value] of values) {
+    check(zones.has(name) && value instanceof THREE.Box3 && finite(value.min) && finite(value.max) && !value.isEmpty(),
+      'Invalid PCZ enclosure', 'E_FACTORY');
+    const box = value.clone(), f = Math.fround;
+    for (const point of [box.min, box.max]) point.set(f(point.x), f(point.y), f(point.z));
+    const size = box.getSize(new THREE.Vector3());
+    const volume = f(f(f(size.x) * f(size.y)) * f(size.z));
+    check(Number.isFinite(volume), 'PCZ enclosure volume overflows Float32', 'E_FACTORY');
+    entries.push([name, { box, volume }]);
+  }
+  return new Map(entries.sort(([a, x], [b, y]) => x.volume - y.volume || compareOgreNames(a, b)));
+}
+
+/**
+ * Resolve an unassigned origin like PCZSceneManager::findZoneForPoint.
+ * Objects on a box face are inside. An unenclosed exterior is the fallback.
+ * @param {Map} enclosures - Ordered per-operation enclosure snapshot.
+ * @param {string} fallback - Default home.
+ * @param {THREE.Vector3} point - Borrowed world point.
+ * @returns {string} Smallest containing zone or the default.
+ * @throws {OgreMaxError} E_RANGE for nonrepresentable coordinates.
+ * @internal
+ */
+function homeAt(enclosures, fallback, point) {
+  check(finite(point), 'Invalid PCZ world position', 'E_RANGE');
+  const world = new THREE.Vector3(Math.fround(point.x), Math.fround(point.y), Math.fround(point.z));
+  for (const [name, { box }] of enclosures) if (box.containsPoint(world)) return name;
+  return fallback;
+}
+
+/**
+ * Resolve a static or dynamic enclosure source once per operation.
+ * @param {object} config - Prepared portal zones.
+ * @param {THREE.Scene} scene - Owning scene.
+ * @param {THREE.Camera} [camera] - Active view, absent for queries.
+ * @returns {Map} Borrowed static or detached live boxes.
+ * @internal
+ */
+function currentBoxes(config, scene, camera) {
+  return typeof config.enclosures === 'function'
+    ? readEnclosures(invoke(config.enclosures, scene, camera), config.zones) : config.enclosures;
+}
+
+/**
+ * Look up the zone containing a world point without advancing motion history,
+ * calling zoneOf or collecting portal links. This mirrors findZoneForPoint
+ * independently of an object's explicit membership or portal crossings.
+ * @param {object} config - Validated PCZ manager.
+ * @param {THREE.Scene} scene - Live owning graph.
+ * @param {THREE.Vector3} point - World point.
+ * @returns {string} Zone name.
+ * @internal
+ */
+export function portalZoneAt(config, scene, point) {
+  return homeAt(currentBoxes(config, scene), config.defaultZone, point);
+}
+
+/**
  * Prepare application PCZ topology for a scene manager selected by XML.
  * Static links are copied before dependency loading. A synchronous provider
  * can instead derive moving openings from the current graph on every view.
  * The application supplies membership because the published OgreMax portal
- * handler does not populate zones. Unassigned objects use the default zone.
+ * handler does not populate zones. Enclosure lookup precedes the default zone.
  * @param {object} definition - Factory portalZones record.
  * @param {string[]} definition.zones - Unique nonblank zone identifiers.
  * @param {string} definition.defaultZone - Home for unassigned objects.
- * @param {function(THREE.Object3D,THREE.Scene):*} definition.zoneOf - Home name,
+ * @param {function(THREE.Object3D,THREE.Scene):*} [definition.zoneOf] - Home name,
  * or home followed by visitor zones for a movable. Cameras use one home.
  * @param {Array|function(THREE.Scene,THREE.Camera):Array} definition.portals - World shapes.
+ * @param {Map|Function} [definition.enclosures] - Zone to world Box3 map or synchronous
+ * (scene, camera) provider. Required when zoneOf is omitted.
+ * @param {string} [definition.skyZone] - Zone whose visibility enables XML skies.
  * @param {boolean} [definition.trackMotion=false] - Track home transitions and automatic visitors.
  * @param {boolean} [definition.filterLights=false] - Apply PCZ light propagation and frustum selection.
  * @returns {object} Per-scene traversal configuration.
@@ -88,14 +163,16 @@ function readLinks(values, zones) {
  * @internal
  */
 export function preparePortalZones(definition) {
-  const { zones: names, defaultZone, zoneOf, portals } = definition ?? {};
+  const { zones: names, defaultZone, zoneOf, portals, skyZone, enclosures } = definition ?? {};
   check(Array.isArray(names) && Array.from(names).every(zoneName) && new Set(names).size === names.length &&
-    names.includes(defaultZone) && typeof zoneOf === 'function', 'Invalid PCZ zones or membership callback', 'E_FACTORY');
+    names.includes(defaultZone) && (typeof zoneOf === 'function' || (zoneOf === undefined && enclosures !== undefined)), 'Invalid PCZ zones or membership callback', 'E_FACTORY');
   const { trackMotion = false, filterLights = false } = definition;
   check(typeof trackMotion === 'boolean' && typeof filterLights === 'boolean', 'Invalid PCZ motion or lighting policy', 'E_FACTORY');
   const zones = new Set(names);
+  check(skyZone === undefined || zones.has(skyZone), 'Unknown PCZ sky zone', 'E_FACTORY');
+  const boxes = typeof enclosures === 'function' ? enclosures : readEnclosures(enclosures === undefined ? new Map() : enclosures, zones);
   const links = typeof portals === 'function' ? portals : readLinks(portals, zones);
-  return { zones, defaultZone, zoneOf, links, filterLights, history: trackMotion ? new WeakMap() : undefined };
+  return { zones, defaultZone, zoneOf, links, filterLights, skyZone, enclosures: boxes, history: trackMotion ? new WeakMap() : undefined };
 }
 
 /**
@@ -211,6 +288,11 @@ export function portalHidden(config, scene, camera, records) {
     }
   }
   const hidden = records.filter(({ object }) => object.visible && !visible.has(object)).map(record => record.object);
+  if (config.skyZone !== undefined && !graph.get(config.skyZone).visible) {
+    scene.traverseVisible(object => {
+      if (['skyBox', 'skyDome', 'skyPlane'].includes(object.userData.ogre?.tag)) hidden.push(object);
+    });
+  }
   if (config.filterLights) scene.traverseVisible(light => {
     if (!light.isPointLight && !light.isSpotLight && !light.isDirectionalLight) return;
     const [zone] = membership(light);
@@ -247,22 +329,39 @@ function invoke(provider, ...args) {
  * @param {object} config - Prepared PCZ manager.
  * @param {THREE.Scene} scene - Current imported graph.
  * @param {THREE.Camera} [camera] - Active view, absent for spatial queries.
- * @returns {{graph:Map,membership:Function,commit:Function}} Validated links and membership reader.
+ * @param {boolean} [allHomes=false] - Read home-only assignments without crossing links or advancing history.
+ * @returns {{graph:Map,membership:Function,commit:Function,boxes:Map}} Validated view of links, enclosures and membership.
  * @throws {OgreMaxError} E_FACTORY for invalid live connections or assignments.
  * @internal
  */
-function topology(config, scene, camera) {
+function topology(config, scene, camera, allHomes = false) {
   const { zones, defaultZone, zoneOf, links } = config;
+  const boxes = currentBoxes(config, scene, camera);
   const graph = new Map(Array.from(zones.keys(), key => [key, { links: [], members: [] }]));
   const pending = new Map(), snapshots = new Map();
   const membership = (object, box) => {
-    const value = invoke(zoneOf, object, scene);
-    const names = value === undefined ? [defaultZone] : Array.isArray(value) ? Array.from(value) : [value];
+    const value = zoneOf && invoke(zoneOf, object, scene);
+    let names;
+    if (value === undefined) {
+      // An enclosure supplies the initial seed only. Re-evaluating that seed
+      // on every movement would teleport through closed doors.
+      const prior = config.history?.get(object);
+      const seed = prior?.automatic ? prior.seed : boxes.size ? homeAt(boxes, defaultZone,
+        object.isCamera ? ogreCameraWorldPosition(object) : object.getWorldPosition(new THREE.Vector3())) : defaultZone;
+      names = [seed];
+    } else names = Array.isArray(value) ? Array.from(value) : [value];
     check(names.length && names.every(key => graph.has(key)) && (!(object.isCamera || object.isLight) || names.length === 1),
       'Invalid PCZ membership for ' + object.name, 'E_FACTORY');
-    return config.history ? trackPortalMotion(config.history, graph, snapshots, pending, object, box, names) : new Set(names);
+    if (!config.history) return new Set(names);
+    if (allHomes) {
+      const prior = config.history.get(object);
+      return new Set([prior?.seed === names[0] ? prior.home : names[0]]);
+    }
+    const result = trackPortalMotion(config.history, graph, snapshots, pending, object, box, names);
+    pending.get(object).automatic = value === undefined;
+    return result;
   };
-  const values = typeof links === 'function' ? readLinks(invoke(links, scene, camera), zones) : links;
+  const values = allHomes ? [] : typeof links === 'function' ? readLinks(invoke(links, scene, camera), zones) : links;
   for (const link of values) {
     graph.get(link.from).links.push(link);
     if (config.history && link.face) snapshots.set(link.id, link);
@@ -270,7 +369,7 @@ function topology(config, scene, camera) {
   const commit = () => {
     for (const [object, state] of pending) config.history.set(object, state);
   };
-  return { graph, membership, commit };
+  return { graph, membership, commit, boxes };
 }
 
 /**
@@ -302,49 +401,46 @@ function crosses(link, query) {
 }
 
 /**
- * Apply PCZSceneManager::findNodesIn to the camera-independent query stream.
- * Without a starting zone all homes participate. Intersection queries use each
- * movable's own home and AABB, suppressing duplicates across visiting zones.
- * Masks and ordinary shape predicates remain with the shared query engine.
+ * Prepare PCZSceneManager::findNodesIn predicates for the common SceneNode
+ * query engine. Reachability is independent of masks, attachments and final
+ * movable tests. Reject a disjoint enclosure before following outgoing links.
+ * Without a starting zone only home memberships count. For intersections
+ * compute each outer object's directed search from its own home.
  * @param {object} config - Prepared PCZ manager.
  * @param {THREE.Scene} scene - Live query graph.
- * @param {object[]} records - Masked movable records in source order.
+ * @param {object[]} records - Direct participants in source order.
  * @param {object} query - Independent query snapshot.
- * @param {string} [start] - Optional starting zone for region queries.
- * @returns {object[]} Eligible records or intersecting record pairs.
- * @throws {OgreMaxError} For invalid starting zone or live factory output.
+ * @param {string|undefined} start - Optional first zone.
+ * @param {Function} intersects - Exact shared shape versus world box predicate.
+ * @returns {Function|undefined} Shape to membership predicate or no restriction.
+ * @throws {OgreMaxError} For invalid start, enclosure or membership.
  * @internal
  */
-export function portalCandidates(config, scene, records, query, start) {
-  if (start === undefined && query.type !== 'intersection') return records;
+export function portalQuery(config, scene, records, query, start, intersects) {
+  const allHomes = start === undefined && query.type !== 'intersection';
+  if (allHomes && !config.enclosures.size && typeof config.enclosures !== 'function') return;
   check(start === undefined || config.zones.has(start), 'Unknown PCZ query start zone', 'E_RANGE');
-  const { graph, membership, commit } = topology(config, scene);
-  const assignments = records.map(record => Array.from(membership(record.object, record.box)));
+  const { graph, membership, commit, boxes } = topology(config, scene, undefined, allHomes);
+  if (allHomes && !boxes.size) return;
+  const assignments = new Map();
+  for (const record of records) assignments.set(record.object, Array.from(membership(record.object, record.box)));
   commit();
-  const reachable = (key, shape) => {
-    const reached = new Set([key]);
-    for (const zone of reached) for (const link of graph.get(zone).links) {
-      if (!reached.has(link.to) && crosses(link, shape)) reached.add(link.to);
+  return (shape, owner) => {
+    const reached = new Set();
+    const pending = new Set(allHomes ? graph.keys() : [owner ? assignments.get(owner)[0] : start]);
+    for (const key of pending) {
+      const enclosure = boxes.get(key);
+      if (enclosure && !intersects(enclosure.box, shape)) continue;
+      reached.add(key);
+      if (!allHomes) for (const link of graph.get(key).links) {
+        if (!pending.has(link.to) && crosses(link, shape)) pending.add(link.to);
+      }
     }
-    return reached;
+    return object => {
+      const names = assignments.get(object);
+      return allHomes ? reached.has(names[0]) : names.some(name => reached.has(name));
+    };
   };
-  if (query.type !== 'intersection') {
-    const reached = reachable(start, query);
-    return records.filter((_, index) => assignments[index].some(key => reached.has(key)));
-  }
-  const pairs = [], visited = new Set();
-  for (const [i, first] of records.entries()) {
-    if (first.box.isEmpty()) continue;
-    const reached = reachable(assignments[i][0], { type: 'box', box: first.box });
-    for (const [j, second] of records.entries()) {
-      if (i === j || !first.box.intersectsBox(second.box) || !assignments[j].some(zone => reached.has(zone))) continue;
-      const key = Math.min(i, j) + '/' + Math.max(i, j);
-      if (visited.has(key)) continue;
-      visited.add(key);
-      pairs.push({ first, second });
-    }
-  }
-  return pairs;
 }
 
 /**

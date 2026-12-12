@@ -1,7 +1,7 @@
-# Consolidated XML development pass — 2026-10-07
+# Consolidated XML development pass — 2026-12-12
 
 This is the current cross-family inventory, not a release certificate. The
-package remains private `2.0.0-alpha.1`. Historical qualification notes linked
+package remains private at `2.0.0-alpha.3`. Historical qualification notes linked
 below describe individual evidence scopes; their older “missing” rows must not
 be read as a second current backlog. Existing tests pass 707/707 with source-based
 fixture and expectation updates. New regression coverage remains deferred during
@@ -650,7 +650,11 @@ and isolated draw order for nested views and all four XML target shapes.
    one of 2,310 Float32 ray sequences matched a C++ source oracle on the OGRE
    SDK BSP. [PCZ traversal](SCENE-MANAGERS.md#portal-connected-zones)
    now consumes explicit application topology for managed views and queries.
-   Motion, visitor assignments and light propagation are opt-in.
+   Motion, visitor assignments, light propagation and sky zones are opt-in.
+   [Enclosures and sky selection](SCENE-MANAGERS.md#enclosures-and-sky-selection)
+   cover automatic initial membership and dynamic world boxes. The shared
+   [query filters](SCENE-QUERIES.md#factory-type-bits-and-ordering) support
+   OGRE factory masks, registry order, attachment tests and node exclusion.
    Exporter-specific portal payloads and wider
    specialized-manager combinations still need evidence and qualification.
    [Terrain ray queries](SCENE-QUERIES.md#terrain-world-fragments)

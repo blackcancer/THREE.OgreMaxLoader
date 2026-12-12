@@ -40,18 +40,18 @@ copies or the original caller descriptor do not change this invocation's result.
 | `volumes` | `volumes: [{planes: THREE.Plane[], outside?: 'negative' \| 'positive'}]` | Movable bound records, no duplicates across volumes |
 | `intersection` | No shape | `{first, second}` pairs of movable bound records |
 
-Bound records contain `object`, named `type`, unsigned `queryFlags`, `box` and
+Bound records contain `object`, named `type`, unsigned `queryFlags` and `typeFlags`, `box` and
 `sphere`. Default `queryMask` is unsigned all-bits. The default named type is
 entity. OGRE excludes lights and effects by default; its generic factory queries
 also do not enumerate cameras, which SceneManager stores separately. Explicit
 `types` may also select light/billboardSet/particleSystem; an empty list selects
-nothing. This named bridge does not expose factory-assigned numeric type flags.
+nothing. Use `queryTypeMask` for the separate numeric filter described below.
 Explicit camera/terrain selection is a graph-bridge extension, not native generic
 factory query parity. Registry evidence:
 [SceneManager::createCamera](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreSceneManager.cpp)
 and [Root factories](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreRoot.cpp).
 
-Direct candidates follow graph order. Named octree queries emit each qualifying
+Direct candidates follow graph order by default. Named octree and PCZ queries emit each qualifying
 entity's bone attachments immediately after that entity. Optional ray
 sorting is stable. `maxResults` applies to any family; zero selects nothing and
 Infinity is unlimited. These limit semantics are an explicit bridge extension,
@@ -60,7 +60,7 @@ outsiders are not candidates. Hidden/layer-filtered movables remain queryable.
 
 Source generic queries use boxes for rays, boxes, volumes and pairs, and movable
 spheres for sphere queries. Broad-phase false positives are intentional. The
-named `OctreeSceneManager` and `TerrainSceneManager` use the plugin's sphere/AABB
+named `OctreeSceneManager`, `TerrainSceneManager` and configured PCZ manager use the plugin's sphere/AABB
 predicate and the SceneNode/Entity rules described below. Category and other
 named/custom selections use the generic bridge policy.
 A nonunit ray preserves parameter t, not metric length. Strictly interior origins
@@ -76,6 +76,53 @@ These rules follow [DefaultSceneQueries](https://github.com/OGRECave/ogre/blob/5
 [SceneQuery defaults](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreSceneQuery.cpp),
 [Math ray/box tests](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreMath.cpp)
 and [PlaneBoundedVolume](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/include/OgrePlaneBoundedVolume.h).
+
+## Factory type bits and ordering
+
+```js
+import { OgreQueryType, queryOgreScene } from './OgreMaxLoader.js'
+
+const hits = queryOgreScene(scene, { type: 'box', box }, {
+  queryMask: 1,
+  queryTypeMask: (OgreQueryType.ENTITY | OgreQueryType.LIGHT) >>> 0,
+  registryOrder: true
+})
+```
+
+The example requires XML query bit zero and accepts entities or lights.
+An explicit `queryTypeMask` enables all named kinds unless `types` narrows
+them further. Omit both to keep the default entity search. Each numeric
+mask is unsigned 32-bit. Zero excludes all direct candidates. World fragments
+retain their independent options. A factory can override an owner's type bits
+in `userData.ogreQueryTypeFlags`.
+
+| OgreQueryType | Value | Mapped objects |
+| --- | --- | --- |
+| WORLD_GEOMETRY | 0x80000000 | Terrain draw owner |
+| ENTITY | 0x40000000 | Entity, ordinary mesh, plane |
+| FX | 0x20000000 | Particle system, billboard set |
+| STATIC_GEOMETRY | 0x10000000 | Explicit static manager members and merged draws |
+| LIGHT | 0x08000000 | Light |
+| FRUSTUM | 0x04000000 | Camera |
+| ALL | 0xffffffff | Explicit instanced manager members and merged draws |
+
+The instanced batch class in 1.7.4 inherits the all-bits MovableObject
+fallback, so any nonzero type mask can match it. These flags describe
+existing graph owners. They do not merge results into one object per region.
+Synthetic per-entity batches retain their entity type.
+
+With `registryOrder: true`, named imported movables occupy their original
+named slots sorted by factory and then name in UTF-8 byte order. The
+child map uses name order alone. Anonymous, native and nonregistry slots
+stay in place. This affects the direction of asymmetric intersection tests
+before ray sorting or limits. The default retains graph order. PCZ node
+pointer order is not portable across engines.
+
+The [OGRE 1.7.4 archive](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz)
+defines the bits in OgreSceneManager.cpp lines 81–87, separate masks in
+OgreSceneQuery.cpp and the ordered maps in OgreRoot.h, OgreSceneManager.h
+and OgreEntity.h. Temporary checks exercised 2,362 type-mask cases and 96
+ordering checks, including invalid overrides and supplementary Unicode.
 
 ## Named octree queries
 
@@ -93,7 +140,7 @@ Later volumes cannot revisit that node. Intersection uses the source
 traversal's asymmetric masks. The inner candidate must pass both filters,
 and an earlier visit of a pair still counts if the inner candidate was
 filtered. The bridge uses stable graph order for the source factory/name
-registry traversal and deduplicates reported pairs. Callers using a generic
+registry traversal by default and deduplicates reported pairs. Callers using a generic
 manager still get the direct movable results and symmetric pair filters.
 [OGRE 1.7.4 source archive](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz)
 
@@ -146,6 +193,16 @@ searches the hall and zones connected by enabled openings intersected by
 the ray. Omitting `startZone` searches every home. Unknown zone names raise
 `E_RANGE`. Other managers and intersection queries reject this option.
 
+Set `excludeNode` to an Object3D in this graph to skip its directly attached
+movables and their bone attachments. Child scene nodes remain eligible.
+The option applies to the same four query shapes as `startZone`.
+Each zone's optional world enclosure must intersect the query before the
+search can enter that zone or continue through it. An unzoned query tests
+only home assignments, with no visitor duplicates. Volume lists test each
+enclosure and its node against the same volume. The [octree attachment
+rules](#named-octree-queries) also apply to PCZ, including the parent-only
+box hit and the additional child geometry tests for other query shapes.
+
 Ray tests admit both sides of the quad. Ray hit distances retain the original
 direction scale. Box and sphere queries use the quad's bounding sphere and
 plane. Sphere queries test movable boxes. Volume queries with a start zone
@@ -157,7 +214,7 @@ affect rendering only. Masks, distance sorting and result limits still apply.
 
 With `trackMotion`, zoned queries and intersection queries update assignments
 for participating owners. Unzoned ray, box, sphere and volume searches skip
-portal processing. Use `getOgreZoneMembership(scene, owner)` to read the last
+link traversal and motion updates. With enclosures, they still read home assignments. Use `getOgreZoneMembership(scene, owner)` to read the last
 accepted assignment without triggering another query or provider callback.
 
 ## BSP world fragments
