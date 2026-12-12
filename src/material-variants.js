@@ -58,10 +58,12 @@ export function hasMaterialTransform(material, kind, scope) {
  * @param {THREE.Material} source - Caller-owned or previously derived material.
  * @param {function(THREE.Material):THREE.Material} [create] - Cross-family
  * copy from the metadata-free source view, before restoring private lineage.
+ * @param {boolean} [independent=false] - Start a distinct material identity
+ * for an adapted alias library with its own schemes and pass graph.
  * @returns {THREE.Material} Independently mutable material with shared resource refs.
  * @throws {OgreMaxError} E_RUNTIME for a non-independent custom clone.
  */
-export function cloneMaterial(source, create) {
+export function cloneMaterial(source, create, independent = false) {
   const view = Object.create(source);
   view.userData = {};
   if (source.uniforms) view.uniforms = {};
@@ -81,7 +83,7 @@ export function cloneMaterial(source, create) {
   result.onBeforeCompile = source.onBeforeCompile;
   result.onBeforeRender = source.onBeforeRender;
   result.customProgramCacheKey = source.customProgramCacheKey;
-  origins.set(result, origins.get(source) || source);
+  if (!independent) origins.set(result, origins.get(source) || source);
   if (transforms.has(source)) transforms.set(result, new Map(transforms.get(source)));
   return result;
 }

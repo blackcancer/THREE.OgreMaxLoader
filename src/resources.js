@@ -6,6 +6,28 @@ import { materialGPUResources, ownedAttachments, claimResourceOwnership } from '
 import { bindResourceLifecycle } from './resource-lifecycle.js';
 import { snapshotLoaderConfiguration } from './loader-configuration.js';
 
+/**
+ * Publish decoded pixels without replacing a configured texture-unit object.
+ * Three.js selects a different upload overload for typed pixel buffers. Keep
+ * the destination's UV, filtering and colour interpretation in both paths.
+ * @param {THREE.Texture} target - Configured unit placeholder.
+ * @param {THREE.Texture} image - Completed 2D image or data texture.
+ * @returns {void}
+ * @internal
+ */
+function publishImage(target, image) {
+  target.source = image.source;
+  if (image.isDataTexture) {
+    target.isDataTexture = true;
+    for (const key of ['format', 'internalFormat', 'type', 'unpackAlignment', 'mipmaps', 'generateMipmaps']) target[key] = image[key];
+    if (!target.generateMipmaps && !target.mipmaps.length) {
+      if ([THREE.LinearMipmapNearestFilter, THREE.LinearMipmapLinearFilter].includes(target.minFilter)) target.minFilter = THREE.LinearFilter;
+      if ([THREE.NearestMipmapNearestFilter, THREE.NearestMipmapLinearFilter].includes(target.minFilter)) target.minFilter = THREE.NearestFilter;
+    }
+  }
+  target.needsUpdate = true;
+}
+
 /** Original in-flight requests, never recovered from copied adapter metadata. @internal */
 const cancellations = new WeakMap();
 
@@ -124,6 +146,10 @@ export class Resources {
     cancellations.set(this, new Set());
     this.diagnostics = [];
     this.materials = new Map(initialMaterials);
+    this.aliasDefaults = new WeakMap();
+    this.activatedMaterials = new WeakSet();
+    this.hasAliasDefaults = false;
+    this.aliasMaterials = new WeakMap();
     this.sceneManagerFactories = configuration.sceneManagerFactories;
     this.namedTextures = new Map();
     this.borrowed = new Set(this.materials.values());
@@ -207,6 +233,22 @@ export class Resources {
     return texture;
   }
   /**
+   * Delay image resolution for aliasable script defaults until the original
+   * material is used. Render targets must retain their native sampler type.
+   * @param {string} reference - Script image or named publication.
+   * @param {string} base - Script image directory.
+   * @returns {THREE.Texture} Configurable placeholder or live publication.
+   * @internal
+   */
+  aliasDefault(reference, base) {
+    if (this.namedTextures.has(reference)) return this.namedTextures.get(reference);
+    const texture = new THREE.Texture();
+    this.own(texture);
+    this.hasAliasDefaults = true;
+    this.aliasDefaults.set(texture, { reference, base });
+    return texture;
+  }
+  /**
    * Start a single image attempt without adding a failed search candidate to the
    * operation completion barrier. Archive object URLs are revoked on settlement.
    * @param {string} url - Resolved image URL.
@@ -266,8 +308,7 @@ export class Resources {
           attempt = this.startTexture(url);
           await attempt.pending;
           check(!this.disposed, 'Resource transaction disposed', 'E_RUNTIME');
-          texture.source = attempt.texture.source;
-          texture.needsUpdate = true;
+          publishImage(texture, attempt.texture);
           return;
         } catch (error) {
           failed = true;
@@ -559,6 +600,21 @@ export class Resources {
     }
     const material = this.materials.get(name);
     check(material, `Unknown material ${name}`, 'E_FORMAT');
+    if (!this.hasAliasDefaults || this.activatedMaterials.has(material)) return material;
+    for (const target of materialGPUResources(material)) {
+      const entry = this.aliasDefaults.get(target);
+      if (!entry) continue;
+      this.aliasDefaults.delete(target);
+      const start = this.pending.length;
+      const image = this.textureResource(entry.reference, entry.base);
+      const ready = Promise.all(this.pending.slice(start)).then(() => {
+        check(!this.disposed, 'Resource transaction disposed', 'E_RUNTIME');
+        publishImage(target, image);
+      });
+      ready.catch(() => {});
+      this.pending.push(ready);
+    }
+    this.activatedMaterials.add(material);
     return material;
   }
 }

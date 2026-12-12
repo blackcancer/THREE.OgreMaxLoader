@@ -9,6 +9,15 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.5] – 2026-12-12
+
+Private development build. Stable release qualification is still open.
+
+- Apply OGRE 1.7 mesh texture aliases across techniques, passes, generated
+  detail levels and explicit adapter bindings. Select `meshSchema = 'ogre1.7'`
+  to validate against the historical mesh DTD. Preserve typed image uploads
+  through deferred texture resolution and resource-location fallback.
+
 - Preserve binary16 shadow depth on high-precision WebGL1 devices with
   renderable half-float textures. Adapted receivers can check
   [the published storage format](docs/SHADOWS.md#webgl1-half-float-shadow-depth)

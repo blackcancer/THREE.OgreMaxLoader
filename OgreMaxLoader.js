@@ -1,7 +1,7 @@
 /**
  * @fileoverview Ogre XML conversion and asynchronous dependency loading for Three.js.
  * @author Blackcancer <init-sys-rev@hotmail.com>
- * @version 2.0.0-alpha.4
+ * @version 2.0.0-alpha.5
  * @license CC-BY-3.0
  * @see ./LICENSE for the project licence and third-party notices.
  * @module OgreMaxLoader
@@ -48,6 +48,7 @@ import { selectModelAttachments } from './src/model-attachments.js';
 import { sceneXMLGraph } from './src/scene-xml-graph.js';
 
 import { attachmentXML } from './src/attachment-xml.js';
+import { meshMaterial } from './src/mesh-material.js';
 import { DotMaterialError, materials } from './src/material.js';
 import { resolveExportDirectories } from './src/export-directories.js';
 import { openOgreDocument } from './src/binary-xml.js';
@@ -518,6 +519,14 @@ export class OgreMaxLoader extends THREE.Loader {
    * @see inspectOgreXML
    */
   xmlValidation = 'off';
+
+  /**
+   * Mesh DTD used by xmlValidation. The semantic reader accepts legacy
+   * texture aliases regardless of the selected reference revision.
+   * @type {'current'|'ogre1.7'}
+   * @default 'current'
+   */
+  meshSchema = 'current';
   /**
    * Choose the accepted boolean spellings for OgreMax scenes and models.
    * Canonical mode accepts true and false, ignoring case. OgreMax mode adds
@@ -697,7 +706,11 @@ export class OgreMaxLoader extends THREE.Loader {
    */
   lightingMode = 'ogre';
   /**
-   * Caller-owned material library.
+   * Caller-owned material library. An adapter can declare per-pass
+   * userData.ogreTextureAliases parallel to ogreTextureSlots. Each non-null
+   * alias targets a texture property or a uniform:NAME sampler on a clone.
+   * Submesh substitutions are case sensitive. parse() creates URL placeholders
+   * and parseAsync()/load() resolve images through the resource operation.
    * @type {Map<string, THREE.Material>}
    */
   materials = new Map();
@@ -803,7 +816,7 @@ export class OgreMaxLoader extends THREE.Loader {
           // library. Unknown names retain the documented deferred fallback.
           for (const object of data.objects) {
             const name = object.userData.materialName;
-            if (name && context.materials.has(name)) object.material = context.material(name);
+            if (name && context.materials.has(name)) object.material = meshMaterial(object, context, true);
           }
           const values = readMeshLODValues(data.lod, data.objects);
           if (!values) result = { mesh: data.root };
@@ -1042,7 +1055,7 @@ export class OgreMaxLoader extends THREE.Loader {
       else check(!data.objects.some(o => o.geometry.hasAttribute('skinIndex')), 'Bone assignments require skeletonlink');
       await this._requireMaterials(data.objects.map(o => o.userData.materialName), url, context);
       for (const object of data.objects) {
-        if (object.userData.materialName) object.material = context.material(object.userData.materialName);
+        if (object.userData.materialName) object.material = meshMaterial(object, context);
         this._passes(object, undefined, context.allocated);
       }
       if (!lodValues) return data.root;
@@ -1416,10 +1429,11 @@ export class OgreMaxLoader extends THREE.Loader {
     if (context.materialScripts.has(url)) return;
     const sidecar = await readUserDataCompanion(url, baseURL(url), context);
     const adapter = selectAdapter('material', context);
+    const textureBase = context.configuration.texturePath || (context.exportBases.bitmap ?? baseURL(url));
     const list = adapter ? await invokeAdapter(adapter, { ...adapterRequest(url, context), text }, 'material') : materials(text, {
       strict: context.strict, diagnostics: context.diagnostics, profile: context.configuration.materialProfile, allocated: context.allocated,
       textureAssignments: context.textureAssignments,
-      texture: name => context.textureResource(name, context.configuration.texturePath || (context.exportBases.bitmap ?? baseURL(url)))
+      textureBase, texture: (name, alias) => alias ? context.aliasDefault(name, textureBase) : context.textureResource(name, textureBase)
     });
     context.retainMaterials(list);
     check(Array.isArray(list) && Array.from(list).every(material => material?.isMaterial && material.name), 'Material adapter must return named materials', 'E_ADAPTER');
@@ -1490,6 +1504,9 @@ export class DotMaterialLoader extends THREE.Loader {
    * Static scale, scroll and rotation directives use a precomputed texture
    * matrix. Set matrixAutoUpdate to true to resume Three.js field updates.
    * The original slot order is exposed through material.userData.ogreTextureSlots.
+   * The parallel ogreTextureAliases array records texture_alias or the unit
+   * name, with null for anonymous units. Material set_texture_alias defaults
+   * apply before OGRE 1.7 submesh replacements.
    * StarMade selects the emissive and normal map conventions instead.
    * @default 'ogre'
    * @type {'ogre'|'starmade'}
@@ -1532,7 +1549,7 @@ export class DotMaterialLoader extends THREE.Loader {
     this.diagnostics = context.diagnostics;
     try {
       const sidecar = userDataXML === undefined ? undefined : parseOgreUserData(userDataXML, context);
-      const list = materials(text, { strict: context.strict, diagnostics: context.diagnostics, profile: context.configuration.materialProfile,
+      const list = materials(text, { textureBase: texturePath, strict: context.strict, diagnostics: context.diagnostics, profile: context.configuration.materialProfile,
         allocated: context.allocated, texture: name => {
           const texture = new THREE.Texture(); context.own(texture);
           texture.userData.url = resolveURL(name, texturePath); return texture;
@@ -1559,7 +1576,7 @@ export class DotMaterialLoader extends THREE.Loader {
       const resolved = resolveURL(url, context.configuration.path);
       const sidecar = await readUserDataCompanion(resolved, baseURL(resolved), context);
       const text = await context.text(resolved), adapter = selectAdapter('material', context);
-      list = adapter ? await invokeAdapter(adapter, { ...adapterRequest(resolved, context), text }, 'material') : materials(text, { strict: context.strict, diagnostics: context.diagnostics, profile: context.configuration.materialProfile, allocated: context.allocated, texture: name => context.texture(resolveURL(name, context.configuration.texturePath || baseURL(resolved))) });
+      list = adapter ? await invokeAdapter(adapter, { ...adapterRequest(resolved, context), text }, 'material') : materials(text, { textureBase: context.configuration.texturePath || baseURL(resolved), strict: context.strict, diagnostics: context.diagnostics, profile: context.configuration.materialProfile, allocated: context.allocated, texture: name => context.texture(resolveURL(name, context.configuration.texturePath || baseURL(resolved))) });
       context.retainMaterials(list);
       check(Array.isArray(list) && Array.from(list).every(material => material?.isMaterial && material.name), 'Material adapter must return named materials', 'E_ADAPTER');
       if (sidecar) bindMaterialUserData(list, sidecar, context.borrowed);

@@ -1,4 +1,4 @@
-import { children, unsupported, unsupportedAttributes } from './xml.js';
+import { check, required, children, unsupported, unsupportedAttributes } from './xml.js';
 import { vertexAnimationVocabulary, vertexPayload } from './vertex-animation-xml.js';
 
 /**
@@ -59,6 +59,14 @@ export const meshVocabulary = {
   submesh_extremes: [['index'], ['position']]
 };
 
+// Keep the pinned modern vocabulary independently auditable.
+const readerVocabulary = {
+  ...meshVocabulary,
+  submesh: [meshVocabulary.submesh[0], ['textures', ...meshVocabulary.submesh[1]]],
+  textures: [[], ['texture']],
+  texture: [['alias', 'name'], []]
+};
+
 /**
  * Check all 38 DTD element owners and explicit extensions before mesh allocation.
  * Iterative traversal follows known direct child edges in XML order, including
@@ -80,7 +88,10 @@ export function validateMeshXML(node, context) {
   while (pending.length) {
     const owner = pending.pop();
     const [attributes, allowed] = owner.parentNode?.nodeName === 'submeshnames'
-      ? submeshNameVocabulary : meshVocabulary[owner.nodeName];
+      ? submeshNameVocabulary : readerVocabulary[owner.nodeName];
+    if (owner.nodeName === 'texture') {
+      for (const key of attributes) check(required(owner, key).trim(), 'Blank texture ' + key, 'E_XML');
+    }
     const elements = vertexPayload(owner, allowed);
     unsupportedAttributes(owner, attributes, context.diagnostics, context.strict);
     unsupported(owner, elements, context.diagnostics, context.strict);

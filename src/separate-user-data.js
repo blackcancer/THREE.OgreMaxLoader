@@ -314,7 +314,8 @@ export function bindMaterialUserData(materials, document, borrowed) {
  */
 export function getOgreMaterialUserData(value, owner) {
   if (owner?.isObject3D) {
-    const name = typeof value === 'string' ? value : value?.isMaterial ? originalMaterial(value).name : undefined;
+    const source = value?.isMaterial ? originalMaterial(value) : undefined;
+    const name = typeof value === 'string' ? value : source?.userData.ogreOriginalMaterialName ?? source?.name;
     const records = owner.userData.ogreMaterialUserData ?? owner.userData.ogreModelUserData?.materials ?? [];
     return name ? records.filter(record => record.name === name) : [];
   }

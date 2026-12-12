@@ -101,4 +101,9 @@ for family, file in [('mesh', 'ogremeshxml'), ('skeleton', 'ogreskeletonxml'), (
         lines.append('    ' + element.name + ': ' + json.dumps(declaration(element)) + ',')
     lines.append('  },')
 lines.append('};')
+lines.append('// OGRE 1.7.4 legacy mesh grammar. See docs/reference/LICENSE.')
+lines.append('export const legacyMesh = {')
+for element in etree.DTD(str(ROOT / 'docs/reference/ogremeshxml-1.7.4.dtd')).elements():
+    lines.append('  ' + element.name + ': ' + json.dumps(declaration(element)) + ',')
+lines.append('};')
 (ROOT / 'src' / 'xml-grammar.js').write_text('\n'.join(lines) + '\n')

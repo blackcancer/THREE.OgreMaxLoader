@@ -2,7 +2,7 @@ import { captureSampling } from './texture-sampling.js';
 import { readTextureLayer, installTextureLayers } from './texture-layers.js';
 import * as THREE from 'three';
 import { originalMaterial } from './material-variants.js';
-import { OgreMaxError, check } from './xml.js';
+import { OgreMaxError, cloneXMLData, check } from './xml.js';
 import { transparentShadowQueue, rememberTechniquePasses } from './shadow-receivers.js';
 import { rememberAutomaticIllumination } from './material-illumination.js';
 import { registerMaterialTechniques, materialScheme } from './material-library.js';
@@ -236,7 +236,7 @@ function filtering(args, map) {
   // black even when reading the framebuffer directly yields the correct RGBA.
   const capture = map.isRenderTargetTexture || map.isDepthTexture;
   const nearest = capture && (map.format === THREE.RGBAIntegerFormat || map.isDepthTexture || map.userData.ogreDepthEncoding);
-  const mip = capture && !map.generateMipmaps ? 'none' : selected[2];
+  const mip = (capture || (map.isDataTexture && !map.mipmaps.length)) && !map.generateMipmaps ? 'none' : selected[2];
   map.minFilter = nearest ? THREE.NearestFilter : minification[selected[0]][mip];
   map.magFilter = nearest ? THREE.NearestFilter : magnification[selected[1]];
 }
@@ -269,7 +269,31 @@ function filtering(args, map) {
  * @throws {OgreMaxError} For invalid syntax/state or unsupported strict conversion.
  */
 export function materials(text, context) {
-  const ast = materialScript(text);
+  return convertMaterials(materialScript(text), context);
+}
+
+const recipes = new WeakMap();
+
+/**
+ * Read a private copy of the source for alias substitution. Rebuilding the
+ * technique library also recreates shader and illumination state per variant.
+ * @param {THREE.Material} material - Native library entry.
+ * @returns {object|undefined} Conversion inputs, absent for adapted materials.
+ * @internal
+ */
+export function materialRecipe(material) {
+  const recipe = recipes.get(material);
+  if (recipe) return { ...recipe, definition: cloneXMLData(recipe.definition) };
+}
+
+/**
+ * Convert a parsed script or one isolated definition with mesh overrides.
+ * @param {object[]} ast - Material syntax trees.
+ * @param {object} context - Conversion options, texture factory and alias map.
+ * @returns {THREE.Material[]} Selected techniques with complete pass libraries.
+ * @internal
+ */
+export function convertMaterials(ast, context) {
   const result = [];
   /**
    * Record an unsupported directive with its original syntax tree.
@@ -285,6 +309,13 @@ export function materials(text, context) {
   for (const definition of ast) {
     if (definition.command !== 'material') { diagnostic(definition); continue; }
     check(definition.args.length === 1, 'Material inheritance requires adaptation', 'E_UNSUPPORTED');
+    const defaults = new Map();
+    for (const { command, args } of definition.children) {
+      if (command !== 'set_texture_alias') continue;
+      check(args.length === 2 && args.every(value => value.trim()), 'Invalid set_texture_alias');
+      if (!defaults.has(args[0])) defaults.set(args[0], args[1]);
+    }
+    const units = { ...context, defaults };
     const techniques = definition.children.filter(n => n.command === 'technique');
     check(techniques.length > 0, 'Material has no technique');
     const converted = [];
@@ -395,7 +426,7 @@ export function materials(text, context) {
           case 'illumination_stage':
             check(args.length === 1 && ['ambient', 'per_light', 'decal'].includes(args[0]), 'Invalid pass illumination stage');
             m.userData.ogreIlluminationStage = args[0]; break;
-          case 'texture_unit': textureUnit(directive, m, context, diagnostic, unitIndex++, layers); break;
+          case 'texture_unit': textureUnit(directive, m, units, diagnostic, unitIndex++, layers); break;
           default: diagnostic(directive);
         }
       }
@@ -419,7 +450,11 @@ export function materials(text, context) {
     converted.push(built[0]);
     }
     registerMaterialTechniques(converted);
-    result.push(materialScheme(converted[0], 'Default'));
+    const selected = materialScheme(converted[0], 'Default');
+    if (converted.some(first => [first, ...first.userData.passes].some(pass => pass.userData.ogreTextureAliases?.some(Boolean)))) {
+      recipes.set(selected, { definition: cloneXMLData(definition), profile: context.profile, base: context.textureBase });
+    }
+    result.push(selected);
   }
   return result;
 }
@@ -440,13 +475,21 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
   const texture = node.children.find(n => n.command === 'texture');
   const { ogreTechniqueIndex, ogrePassIndex } = material.userData;
   const assigned = context.textureAssignments?.get(JSON.stringify([material.name, ogreTechniqueIndex, ogrePassIndex, index]));
-  if (!texture && !assigned) {
+  check(node.args.length <= 1, 'Invalid texture unit name');
+  let alias = node.args[0];
+  for (const directive of node.children) {
+    if (directive.command !== 'texture_alias') continue;
+    check(directive.args.length === 1 && directive.args[0].trim(), 'Invalid texture_alias');
+    alias = directive.args[0];
+  }
+  (material.userData.ogreTextureAliases ||= []).push(alias || null);
+  if (!texture && !assigned && !alias) {
     diagnostic(node);
     (material.userData.ogreTextureSlots ||= []).push(null);
     return;
   }
   if (texture) check(texture.args[0], 'Texture filename missing');
-  const name = assigned ?? texture.args[0];
+  const name = assigned ?? context.textureAliases?.get(alias) ?? context.defaults.get(alias) ?? texture?.args[0];
   let slot = layers?.length ? 'ogreLayer' + index : 'map';
   const layer = layers && { slot, ...readTextureLayer(node, numeric), channel: 0,
     custom: node.children.some(n => ['colour_op', 'colour_op_ex', 'alpha_op_ex'].includes(n.command)) };
@@ -455,7 +498,8 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
   if (context.profile === 'starmade' && emissive) slot = 'emissiveMap';
   else if (context.profile === 'starmade' && /_nrm/i.test(name)) slot = 'normalMap';
   if (material[slot]) diagnostic({ command: 'multitexture', args: [name], children: [] });
-  const map = context.texture(name);
+  const map = name ? context.texture(name, alias) : new THREE.Texture();
+  if (!name) context.allocated?.add(map);
   // A named render target is a shared publication. Its UV transform belongs
   // to the texture unit, independently of other consumers of the same image.
   const capture = layer && (map.isRenderTargetTexture || map.isDepthTexture);
@@ -478,6 +522,7 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
   for (const directive of node.children) {
     const { command, args } = directive;
     switch (command) {
+      case 'texture_alias':
       case 'texture': break;
       case 'tex_coord_set': {
         const channel = numeric(args[0]), maximum = layer ? 7 : 3;

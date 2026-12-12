@@ -34,6 +34,18 @@ declared children to report independent errors. Unknown subtrees are skipped.
 A malformed document still raises `E_XML`. Standalone inspection rejects
 unknown document families with `E_UNSUPPORTED`.
 
+## Historical meshes
+
+Use `inspectOgreXML(xml, 'ogre1.7')` or set `loader.meshSchema = 'ogre1.7'`
+before loading an export with submesh texture aliases. The loader snapshots
+the selection for linked meshes. The [1.7.4 grammar](reference/ogremeshxml-1.7.4.dtd)
+contains 39 declarations. It includes `textures` and `texture`, omits
+`baseinfo` and limits the operation enumeration to triangle topologies.
+For example, an empty `textures` block or a block after `faces` violates
+this DTD. The default `current` table continues to report both elements
+as unknown. The reader accepts legacy aliases with validation switched off.
+Neither selection changes skeleton or scene validation.
+
 ## Reference boundaries
 
 The compiled tables cover the 38 [mesh declarations](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/Tools/XMLConverter/docs/ogremeshxml.dtd),
@@ -53,6 +65,10 @@ are real discrepancies between declarations and readers. Use warning mode
 when importing documents that rely on reader extensions.
 
 ## Regeneration and evidence
+
+On 2026-12-12 the legacy mesh table matched libxml2 for all 11,111 ordered
+combinations of zero through four children drawn from ten valid and malformed
+submesh fragments. Both accepted 12 documents and rejected 11,099.
 
 Run `python3 scripts/compile-xml-grammar.py` with lxml installed to regenerate
 `src/xml-grammar.js` from the pinned snapshots in `docs/reference`. Browser

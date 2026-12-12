@@ -10,6 +10,7 @@ import { ogreMaxVersionPattern } from './render-flags.js';
  * @property {boolean} strict Unsupported-field policy at operation entry.
  * @property {boolean} convertCoordinates Source scene axis/unit conversion.
  * @property {'ogremax'|'dotscene'} sceneDialect Top-level scene numeric/setter policy.
+ * @property {'current'|'ogre1.7'} meshSchema Mesh DTD revision.
  * @property {'off'|'warn'|'error'} xmlValidation Reference grammar policy.
  * @property {'canonical'|'ogremax'} sceneBooleanMode Scene/model boolean spellings.
  * @property {'validate'|'ogremax'} spatialDeclarationMode OgreMax no-op handling.
@@ -63,6 +64,8 @@ export function snapshotLoaderConfiguration(loader) {
   check(typeof strict === 'boolean' && typeof convertCoordinates === 'boolean', 'Loader strict/coordinate policies must be booleans', 'E_RUNTIME');
   const sceneDialect = loader.sceneDialect ?? 'ogremax', lightingMode = loader.lightingMode ?? 'ogre', materialProfile = loader.materialProfile ?? 'ogre';
   check(['ogremax', 'dotscene'].includes(sceneDialect), 'Unknown scene dialect', 'E_FORMAT');
+  const meshSchema = loader.meshSchema ?? 'current';
+  check(['current', 'ogre1.7'].includes(meshSchema), 'Invalid meshSchema', 'E_FORMAT');
   const xmlValidation = loader.xmlValidation ?? 'off';
   check(['off', 'warn', 'error'].includes(xmlValidation), 'Invalid xmlValidation', 'E_FORMAT');
   const sceneBooleanMode = loader.sceneBooleanMode ?? 'canonical';
@@ -118,7 +121,7 @@ export function snapshotLoaderConfiguration(loader) {
     check(typeof owner === 'string' && owner.length > 0 && typeof companion === 'string' && companion.length > 0,
       'User data source and file must be nonempty strings', 'E_RUNTIME');
   }
-  return Object.freeze({ ...snapshotExportDirectories(loader), resourceMode, renderTextureFormatPolicy, renderTextureCamera, strict, convertCoordinates, sceneDialect, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
+  return Object.freeze({ ...snapshotExportDirectories(loader), resourceMode, renderTextureFormatPolicy, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
     path, texturePath, manager: loader.manager, textureLoader: loader.textureLoader, crossOrigin: loader.crossOrigin,
     withCredentials: loader.withCredentials, requestHeader: Object.freeze({ ...headers }),
     adapters: Object.freeze(adapterRecord), stencilFactories: Object.freeze(resourceMode === 'native' ? Object.create(null) : stencilRecord),

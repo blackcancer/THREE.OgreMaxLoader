@@ -1,4 +1,4 @@
-import { grammars } from './xml-grammar.js';
+import { grammars, legacyMesh } from './xml-grammar.js';
 import { documentRoot, OgreMaxError, check } from './xml.js';
 
 // XML 1.0 Fifth Edition NameStartChar and NameChar, including supplementary planes.
@@ -12,12 +12,13 @@ const name = new RegExp('^' + start.source + '(?:' + start.source + '|[-.0-9\\u0
  * XML names and ID uniqueness are scoped to this document. Default values
  * are never inserted. Only XML whitespace is insignificant between elements.
  * @param {Element} root - Parsed mesh, skeleton or DotScene document element.
+ * @param {string} meshSchema - Reference revision for mesh roots.
  * @param {function(object):void} report - Receive one structured discrepancy.
  * @returns {void}
  * @internal
  */
-function inspect(root, report) {
-  const grammar = grammars[root.nodeName], ids = new Set();
+function inspect(root, meshSchema, report) {
+  const grammar = root.nodeName === 'mesh' && meshSchema === 'ogre1.7' ? legacyMesh : grammars[root.nodeName], ids = new Set();
   const stack = [{ node: root, path: '/' + root.nodeName }];
   while (stack.length) {
     const { node, path } = stack.pop();
@@ -72,15 +73,17 @@ function inspect(root, report) {
  * grammar. OgreMax scene extensions can therefore produce discrepancies.
  * Semantic checks such as vertex counts and bone references run during load.
  * @param {string|XMLDocument} xml - Mesh, skeleton or DotScene XML.
+ * @param {'current'|'ogre1.7'} [meshSchema='current'] - Mesh DTD revision.
  * @returns {Array<{code:string,path:string,reason:string,expected:(string[]|undefined)}>}
  *   One E_SCHEMA record per discrepancy with one-based sibling paths.
  * @throws {OgreMaxError} E_XML for malformed input or forbidden declarations,
  *   E_UNSUPPORTED for an unrecognized document family.
  */
-export function inspectOgreXML(xml) {
+export function inspectOgreXML(xml, meshSchema = 'current') {
+  check(['current', 'ogre1.7'].includes(meshSchema), 'Invalid meshSchema', 'E_FORMAT');
   const root = documentRoot(xml), results = [];
   check(Object.hasOwn(grammars, root.nodeName), 'No OGRE reference grammar for ' + root.nodeName, 'E_UNSUPPORTED');
-  inspect(root, issue => results.push(issue));
+  inspect(root, meshSchema, issue => results.push(issue));
   return results;
 }
 
@@ -98,7 +101,7 @@ export function validateOgreDocument(root, context, url) {
   const { xmlValidation, sceneDialect } = context.configuration;
   if (xmlValidation === 'off' || !Object.hasOwn(grammars, root.nodeName) ||
     (root.nodeName === 'scene' && sceneDialect !== 'dotscene')) return root;
-  inspect(root, issue => {
+  inspect(root, context.configuration.meshSchema, issue => {
     if (url !== undefined) issue.url = url;
     if (xmlValidation === 'error') throw new OgreMaxError(issue.code, issue.reason + ' at ' + issue.path, issue);
     context.diagnostics.push(issue);

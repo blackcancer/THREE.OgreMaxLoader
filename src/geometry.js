@@ -1,3 +1,4 @@
+import { compareOgreNames } from './light-order.js';
 import { registerMorphGeometry } from './morph-view.js';
 import * as THREE from 'three';
 import { attr, bool, check, child, children, integer, metadata, number, required, unsupported, unsupportedAttributes } from './xml.js';
@@ -421,6 +422,9 @@ export function mesh(node, context) {
     }
     object.name = attr(sub, 'name', `submesh_${index}`);
     object.userData = { materialSlot: index, materialName: attr(sub, 'material'), operationType: op, usesharedvertices: useShared };
+    const aliases = new Map();
+    for (const entry of children(child(sub, 'textures'), 'texture')) aliases.set(required(entry, 'alias'), required(entry, 'name'));
+    if (aliases.size) object.userData.ogreTextureAliases = [...aliases].sort(([a], [b]) => compareOgreNames(a, b));
     context.allocated?.add(object.material);
     return object;
   });

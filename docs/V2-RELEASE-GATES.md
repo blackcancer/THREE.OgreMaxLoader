@@ -1,5 +1,13 @@
 # V2.0.0 release gates
 
+On 2026-12-12 temporary [mesh alias](MESH-XML-INVENTORY.md#submesh-texture-aliases)
+probes passed 160 checks per browser and WebGL version in Chromium and
+Firefox. The probes compared Canvas and typed RGBA pixels for one or two
+layers and passes, repeated aliases, distinct substitutions and defaults.
+Node probes exercised both DTD revisions, duplicate precedence, generated
+LOD, alternate schemes, missing images, shader uniforms, cyclic libraries
+and borrowed resource disposal. Permanent coverage remains open.
+
 The custom XML type loader resolves the three original OgreMax example files
 through direct and in-memory public entry points. Node, Chromium and Firefox
 agree on eight classes, three enums and their inherited fields. Maya and
@@ -246,7 +254,7 @@ source90*65536. No new formal tests or exclusions; full format/shader/device/clo
 qualification and final coverage remain open. See
 [sky qualification](ENVIRONMENT.md#integrated-sky-families-and-source-queues-development-2026-10-07).
 
-The private package is at **2.0.0-alpha.4**. The stable release gates remain open.
+The private package is at **2.0.0-alpha.5**. The stable release gates remain open.
 This document records blockers, not permission to reduce the requested scope.
 No format-completeness percentage is currently justified.
 

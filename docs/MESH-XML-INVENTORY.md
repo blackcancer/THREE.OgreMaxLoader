@@ -5,6 +5,57 @@ including adjacency, generated LOD and animated static snapshots. See
 [source encodings, evidence and limits](PRIMITIVE-TOPOLOGIES.md). Historical
 six-topology evidence below is not the current implementation limit.
 
+## Submesh texture aliases
+
+The [OGRE 1.7.4 sources](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz)
+include the [legacy mesh DTD](reference/ogremeshxml-1.7.4.dtd).
+`OgreXMLMeshSerializer.cpp` lines 781–784 and 1169–1184 read the first
+`textures` block on each submesh. Place it before `faces`.
+
+```xml
+<textures>
+  <texture alias="body" name="green.png"/>
+  <texture alias="trim" name="gold.png"/>
+</textures>
+```
+
+A named `texture_unit body` uses its name as an alias. An explicit
+`texture_alias body` overrides the unit name. Anonymous units have no
+automatic numeric alias. The first material-level `set_texture_alias`
+for a given name supplies a script default. The last XML entry for that
+exact name wins over the default. Explicit scene render-target assignments
+remain authoritative. Missing or blank XML attributes fail before mesh
+dependencies are requested. Unknown names have no rendering effect.
+
+`OgreSubMesh.cpp` lines 155–202 define the derived material name and reuse.
+The loader stores sorted pairs in `object.userData.ogreTextureAliases`.
+It reuses the same derived library for equivalent tables within a load.
+The key includes unmatched entries and avoids collisions from delimiters
+in filenames. Derived native passes use the parsed script, including
+alternate schemes and additional layers. Generated levels share these
+materials. A later entity override selects its own material. Sidecar
+lookup continues to use the original name.
+
+For an adapted material, supply parallel arrays on each affected pass.
+
+```js
+pass.userData.ogreTextureAliases = ['body', 'trim'];
+pass.userData.ogreTextureSlots = ['uniform:baseColour', 'uniform:edgeColour'];
+```
+
+Each binding targets an existing texture property or a single sampler
+uniform. Slot zero defaults to `map`. A null alias skips a unit. The loader
+copies the pass graph and replaces the affected uniform records. Borrowed
+materials stay caller-owned. Resource adapters remain responsible for
+specialized animated and cubic source images and GPU programs.
+
+`parse()` with a supplied library produces URL placeholders without I/O.
+`parseAsync()` and `load()` resolve replacements through the material image
+directory and resource locations. A default image replaced everywhere on
+a scene-loaded script is never requested. A failed image still in use
+rejects the operation. Standalone DotMaterialLoader loads resolve their
+own defaults immediately.
+
 ## Pose identity and animation channels
 
 The [OGRE XML converter](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/Tools/XMLConverter/src/OgreXMLMeshSerializer.cpp)

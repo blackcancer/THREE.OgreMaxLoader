@@ -1,4 +1,11 @@
-The OGRE XML schema snapshots in this directory originate from OGRECave/ogre,
+The legacy ogremeshxml-1.7.4.dtd snapshot and its generated table come from
+Tools/XMLConverter/docs/ogremeshxml.dtd in the OGRE 1.7.4 source archive.
+https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz
+Trailing whitespace was removed. Submesh alias behaviour references
+OgreXMLMeshSerializer, OgreMesh, OgreSubMesh, OgreTextureUnitState, OgrePass
+and OgreScriptTranslator from that release under the MIT notice below.
+
+The other OGRE XML schema snapshots in this directory originate from OGRECave/ogre,
 revision 5cccbeec824798629931cfd9184bde729610e30d.
 Upstream licence: https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/LICENSE
 
@@ -626,6 +633,7 @@ WebGLClipping setGlobalState; native refresh scopes do not modify dependency cod
 
 MIT License
 
+Copyright (c) 2000-2011 Torus Knot Software Ltd (OGRE 1.7.4)
 Copyright (c) 2000-2013 Torus Knot Software Ltd
 Copyright (c) 2000-2014 Torus Knot Software Ltd (adapted animation spline, skeleton blending, pixel LOD, shadow camera and frustum footprint sources)
 Copyright (c) 2006 Matthias Fink, netAllied GmbH <matthias.fink@web.de> (focused/LiSPSM shadow-camera sources)

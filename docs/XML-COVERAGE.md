@@ -1,7 +1,7 @@
 # Consolidated XML development pass — 2026-12-12
 
 This is the current cross-family inventory, not a release certificate. The
-package remains private at `2.0.0-alpha.4`. Historical qualification notes linked
+package remains private at `2.0.0-alpha.5`. Historical qualification notes linked
 below describe individual evidence scopes; their older “missing” rows must not
 be read as a second current backlog. Existing tests pass 707/707 with source-based
 fixture and expectation updates. New regression coverage remains deferred during
@@ -509,6 +509,15 @@ These counts include graphics error checks and exclude permanent coverage.
 [Texture shadows and mesh detail](SHADOWS.md#texture-shadows-and-mesh-detail)
 now share current-view level and attachment selection across light budgets,
 focused projections, cascades and custom receiver passes.
+
+## OGRE 1.7 mesh substitutions
+
+[Submesh texture aliases](MESH-XML-INVENTORY.md#submesh-texture-aliases)
+cover both legacy elements missing from the current DTD. Comparing the
+1.7.4 mesh and skeleton DTDs against the pinned revisions identified no
+other historical element or attribute names absent from the newer tables.
+This comparison concerns vocabulary. The optional schema selector retains
+the distinct order, enumeration and cardinality rules.
 
 ## Remaining V2 blockers
 
