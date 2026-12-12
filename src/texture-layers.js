@@ -48,6 +48,20 @@ export function readTextureLayer(unit, numeric) {
 }
 
 /**
+ * Determine whether a layer can run without an image. A source selector
+ * ignores its other operand. Texture-alpha blending always samples alpha,
+ * even when both explicit inputs are constants. Check both channels.
+ * @param {object} layer - Decoded colour and alpha expressions.
+ * @returns {boolean} True if the two expressions need no texture lookup.
+ * @internal
+ */
+export function independentLayer(layer) {
+  return [layer.colour, layer.alpha].every(({ op, inputs }) =>
+    op !== 'blend_texture_alpha' && (op === 'source2' || inputs[0] !== 'src_texture') &&
+    (op === 'source1' || inputs[1] !== 'src_texture'));
+}
+
+/**
  * Emit a single channel operation using a finite vocabulary. Current alpha
  * refers to the previous unit even when the current unit replaces alpha.
  * @param {object} operation - Validated descriptor.
@@ -116,7 +130,7 @@ export function projectTextureLayer(material, slot, projection) {
 /**
  * Select the alpha-only or white-base decal variant for an OGRE split pass.
  * @param {THREE.Material} material - Independent illumination stage.
- * @param {string} mode - alpha or decal.
+ * @param {string} mode - alpha, decal or off for passes stripped of all layers.
  * @returns {boolean} Whether this pass has converted texture layers.
  * @internal
  */
@@ -138,6 +152,7 @@ export function textureLayerKey(material) {
   if (!state) return '';
   return state.key + ':' + state.mode + ':' + state.units.map(unit => {
     const { slot } = unit, image = material[slot];
+    if (unit.independent && !image) return 'constant';
     const kind = state.projections.get(slot) ? 'p' : image?.isCubeTexture ? 'c' : image?.isData3DTexture ? 'v' : 't';
     return kind + (image && customSampling(image, unit, true) ? '*' : '');
   }).join(',');
@@ -201,7 +216,7 @@ export function bindVolumeCoordinates(material, geometry, renderer) {
  */
 export function compileTextureLayers(shader, current, renderer, caster = false) {
   const material = current(), state = layers.get(material);
-  if (!state || !material.map) return;
+  if (!state || state.mode === 'off' || (!material.map && state.units.some(unit => !unit.independent))) return;
   const { units, projections, mode } = state;
   const alphaOnly = caster || mode === 'alpha';
   const vertex = [], fragment = [], coords = [], samples = [], colours = [];
@@ -225,6 +240,12 @@ export function compileTextureLayers(shader, current, renderer, caster = false) 
   }
   for (const [i, unit] of units.entries()) {
     const { slot } = unit, texture = material[slot], projection = projections.get(slot);
+    // Preserve the XML ordinal even when no sampler or varying is needed.
+    if (unit.independent && !texture) {
+      samples.push('float ogrePriorAlpha' + i + ' = ogreAlpha;', 'ogreAlpha = ' + expression(unit.alpha, true, i) + ';');
+      colours.push('ogreRGB = ' + expression(unit.colour, false, i) + ';');
+      continue;
+    }
     const { channel } = unit;
     check(texture?.isTexture && !texture.isDataArrayTexture && Number.isInteger(channel) && channel >= 0 && channel <= 7,
       'Texture layers require a 2D, volume or cube texture and UV channel 0..7', 'E_UNSUPPORTED');
@@ -234,7 +255,7 @@ export function compileTextureLayers(shader, current, renderer, caster = false) 
     const type = cube || volume ? 'vec3' : projection ? 'vec4' : 'vec2';
     vertex.push('varying ' + type + ' ' + varying + ';');
     fragment.push('varying ' + type + ' ' + varying + ';');
-    if (i || cube || volume) {
+    if (slot !== 'map' || cube || volume) {
       fragment.push((cube ? 'uniform samplerCube ' : volume ? 'uniform highp sampler3D ' : 'uniform sampler2D ') + sampler + ';');
       shader.uniforms[sampler] = { get value() { return current()[slot]; } };
     }

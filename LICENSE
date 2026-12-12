@@ -8,6 +8,9 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- The optional image transport imports Three.js TGALoader and TIFFLoader
+  from the installed dependency. The decoders and the external Arcade-Racing
+  verification assets are not copied into this repository.
 - Render-target visibility and name resolution reference the 2008 and
   2011 OgreMax scene readers and SceneNodeArray definitions by Derek
   Nedelman and AND Entertainment. Portions of this work provided by

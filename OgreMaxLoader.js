@@ -1,7 +1,7 @@
 /**
  * @fileoverview Ogre XML conversion and asynchronous dependency loading for Three.js.
  * @author Blackcancer <init-sys-rev@hotmail.com>
- * @version 2.0.0-alpha.6
+ * @version 2.0.0-alpha.7
  * @license CC-BY-3.0
  * @see ./LICENSE for the project licence and third-party notices.
  * @module OgreMaxLoader
@@ -331,6 +331,21 @@ export class OgreMaxLoader extends THREE.Loader {
    * @type {Map<string,string>}
    */
   materialFiles = new Map();
+
+  /**
+   * Shared material scripts in search order for scenes whose meshes use
+   * one exported library. After exact materialFiles mappings, load scripts
+   * until all requested names resolve. Fall back to the document companion.
+   * Resolve filenames against the material directory or entry directory.
+   * Only asynchronous operations request scripts. An unreadable or malformed
+   * requested library fails the operation. Snapshotted once per load.
+   * @type {string[]}
+   * @example
+   * loader.exportDirectories = { meshXML: '../mesh/track1', material: '../material', bitmap: '../texture' };
+   * loader.materialLibraries = ['track1.material'];
+   */
+  materialLibraries = [];
+
   /**
    * Render-texture and shadow-map device policy, snapshotted per operation.
    * 'convert' permits documented WebGL storage alternatives, including RGB565
@@ -755,7 +770,9 @@ export class OgreMaxLoader extends THREE.Loader {
    */
   materials = new Map();
   /**
-   * Optional injected texture transport.
+   * Optional injected texture transport. The resource loader passes the
+   * logical URL as a fifth load() argument for extension detection when
+   * the first argument is a mounted blob URL. See exemple/ogre-textures.mjs.
    * @type {THREE.TextureLoader|undefined}
    */
   textureLoader;
@@ -1028,7 +1045,11 @@ export class OgreMaxLoader extends THREE.Loader {
    * @returns {Promise<THREE.Object3D|object>} Built resource.
    */
   async _build(node, url, context, ancestors, linkSource = false) {
-    if (!ancestors.length) context.exportBases = resolveExportDirectories(url, context.configuration);
+    if (!ancestors.length) {
+      context.exportBases = resolveExportDirectories(url, context.configuration);
+      context.libraryBase = context.exportBases.material ?? baseURL(url);
+      context.libraryQueue = context.configuration.materialLibraries.values();
+    }
     validateOgreDocument(node, context, url);
     const previous = { sceneDialect: context.sceneDialect, convertCoordinates: context.convertCoordinates, ogreMaxVersion: context.ogreMaxVersion };
     try {
@@ -1453,8 +1474,13 @@ export class OgreMaxLoader extends THREE.Loader {
       await this._materials(script, context, directory);
       check(context.materials.has(name), 'Mapped script does not define material ' + name, 'E_FORMAT');
     }
-    if (names.some(name => name && !context.materials.has(name))) {
-      await this._materials(resourceName(companionURL(owner)), context, directory);
+    while (names.some(name => name && !context.materials.has(name))) {
+      const library = context.libraryQueue.next();
+      if (library.done) {
+        await this._materials(resourceName(companionURL(owner)), context, directory);
+        break;
+      }
+      await this._materials(library.value, context, context.libraryBase, true);
     }
   }
 
@@ -1464,10 +1490,11 @@ export class OgreMaxLoader extends THREE.Loader {
    * @param {string} reference Script URL or relative resource name.
    * @param {Resources} context Operation resource state.
    * @param {string} [directory=''] Containing scene/mesh directory.
+   * @param {boolean} [preserveExisting=false] Keep previously resolved materials during library lookup.
    * @returns {Promise<void>}
    * @throws {OgreMaxError|DotMaterialError} Transport or script conversion error.
    */
-  async _materials(reference, context, directory = '') {
+  async _materials(reference, context, directory = '', preserveExisting = false) {
     const { url, data: text } = await context.locations.open(reference, directory);
     if (context.materialScripts.has(url)) return;
     const sidecar = await readUserDataCompanion(url, baseURL(url), context);
@@ -1482,7 +1509,7 @@ export class OgreMaxLoader extends THREE.Loader {
     check(Array.isArray(list) && Array.from(list).every(material => material?.isMaterial && material.name), 'Material adapter must return named materials', 'E_ADAPTER');
     if (sidecar) bindMaterialUserData(list, sidecar, context.borrowed);
     for (const material of list) {
-      context.materials.set(material.name, material);
+      if (!preserveExisting || !context.materials.has(material.name)) context.materials.set(material.name, material);
     }
     context.materialScripts.add(url);
   }

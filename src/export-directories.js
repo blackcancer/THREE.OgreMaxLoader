@@ -19,7 +19,7 @@ const folders = ['root', 'model', 'mesh', 'meshXML', 'material', 'bitmap'];
  * catalogue. Paths are directories, never filenames or query strings.
  * Preserve missing keys so partial settings retain owner-relative lookup.
  * @param {object} loader - Current loader, read once at operation entry.
- * @returns {{exportDirectories:object,materialFiles:Map<string,string>}} Detached settings.
+ * @returns {{exportDirectories:object,materialFiles:Map<string,string>,materialLibraries:string[]}} Detached settings.
  * @throws {OgreMaxError} E_RUNTIME for invalid paths, fields or mappings.
  * @internal
  */
@@ -41,7 +41,13 @@ export function snapshotExportDirectories(loader) {
     check(typeof name === 'string' && name.trim() && typeof reference === 'string' && reference.trim(),
       'Expected material name and script reference', 'E_RUNTIME');
   }
-  return { exportDirectories: Object.freeze(directories), materialFiles };
+  const libraries = loader.materialLibraries;
+  check(libraries === undefined || Array.isArray(libraries), 'materialLibraries must be an array', 'E_RUNTIME');
+  const materialLibraries = [...new Set(libraries)];
+  for (const reference of materialLibraries) {
+    check(typeof reference === 'string' && reference.trim(), 'Expected a material library filename', 'E_RUNTIME');
+  }
+  return { exportDirectories: Object.freeze(directories), materialFiles, materialLibraries: Object.freeze(materialLibraries) };
 }
 
 /**

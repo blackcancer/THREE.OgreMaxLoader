@@ -9,6 +9,15 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.7] – 2026-12-12
+
+Private development build.
+
+- Load shared material libraries on demand across nested documents.
+  Preserve image-free RGB and alpha units in Maya 2.6.4 exports.
+- Add an optional TIFF and TGA example transport for direct and mounted
+  resources. Release the request cache when a load completes.
+
 - Select Float32 shadow depth for source renderer names without `GL`.
   Preserve the selected precision across WebGL2 and compatible WebGL1
   publications, projected receivers and cascades.

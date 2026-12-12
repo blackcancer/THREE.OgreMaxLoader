@@ -24,6 +24,7 @@ import { ogreMaxVersionPattern } from './render-flags.js';
  * @property {'ogre'|'three'} lightingMode Imported illumination policy.
  * @property {'ogre'|'starmade'} materialProfile Non-XML texture naming profile.
  * @property {object} exportDirectories Optional export folders relative to entry.
+ * @property {string[]} materialLibraries Shared scripts in lookup order.
  * @property {Map<string,string>} materialFiles Exact names mapped to individual scripts.
  * @property {string} path Top-level transport base.
  * @property {string} texturePath Explicit image base, or containing script directory.

@@ -1,6 +1,6 @@
 # OgreMax XML Loader for Three.js
 
-**2.0.0-alpha.6** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
+**2.0.0-alpha.7** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
 meshes, skeleton and vertex animations, and common scene elements to Three.js
 objects. **Complete OgreMax format coverage is not yet achieved.** See the
 [compatibility matrix](docs/COMPATIBILITY.md) for implemented behavior, known gaps,
@@ -167,6 +167,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `getOgreQueryBounds(root)` | Obtain owned movable bound records, including source camera/light origins, billboard defaults, imported base Mesh bounds and [explicit geometry regions](docs/SCENE-QUERIES.md#explicit-geometry-regions). |
 | `updateOgreTransparency(root, camera)` | Refresh transparent-object ordering from XML submesh extremes (nearest transformed point) and source-default squared camera distance before rendering an externally nested graph; imported scenes rendered directly do this automatically. `camera.userData.ogreSortMode = 'depth'` selects OGRE's squared view-axis alternative. [Secondary views](docs/MESH-XML-INVENTORY.md#transparent-extrema-and-secondary-views) restore the enclosing draw order. |
 | `exportDirectories` | Optional [OgreMax export folders](docs/RESOURCE-LOCATIONS.md#ogremax-export-directories) relative to the entry document. |
+| `materialLibraries` | Search shared scripts on demand. See the [Maya scene example](docs/RESOURCE-LOCATIONS.md#shared-scripts-and-maya-exports) with optional TGA and TIFF decoding. |
 | `materialFiles` | Map exact material names to separately exported scripts. |
 | `texturePath` | Explicit native texture directory. Defaults to the Bitmap export folder or the script directory. |
 | `materialProfile` | `'ogre'` by default. Unlit passes add [secondary vertex RGB](docs/MESH-XML-INVENTORY.md#secondary-vertex-colour) after texturing. `'starmade'` enables _nrm and emissive-unit conventions. |

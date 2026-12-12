@@ -177,8 +177,9 @@ function convertedStage(source, field, role, description, shadowed, owned) {
   }
   if (role !== 'whole' && field !== 'decal') {
     if (!description.alphaRejected || role === 'seed') {
+      setTextureLayerMode(material, 'off');
       for (const slot of source.userData.ogreTextureSlots ?? []) if (slot) material[slot] = null;
-    } else if (material.map && !setTextureLayerMode(material, 'alpha')) {
+    } else if (!setTextureLayerMode(material, 'alpha') && material.map) {
       const compile = material.onBeforeCompile, key = material.customProgramCacheKey;
       material.onBeforeCompile = function (shader, renderer) {
         compile.call(this, shader, renderer);

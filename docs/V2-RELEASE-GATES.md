@@ -1,5 +1,21 @@
 # V2.0.0 release gates
 
+## Maya circuits
+
+Temporary strict loads of [two Maya exports](RESOURCE-LOCATIONS.md#shared-scripts-and-maya-exports)
+on 2026-12-12 used 345 and 673 converted meshes, 11 and 17 material
+names and the original scripts. Chromium and Firefox each passed 2,295
+WebGL2 checks across both scenes. Checks included graph counts, image
+availability and orientation settings, GL errors and colour diversity in
+two 257 × 257 orthographic views per circuit. These checks do not establish
+pixel equality with OGRE. Separate synthetic samples passed 20 checks per
+browser per WebGL version including RGBA values, invalid operands and
+blob image decoding. Nine additional checks per browser exercised mounted
+TGA, TIFF and PNG files through the XML resource location adapter on WebGL2.
+The third-party assets are external.
+
+## Other development checks
+
 On 2026-12-12 temporary [binary32 shadow](SHADOWS.md#source-depth-precision)
 checks covered 1,540 CPU capability assertions and 38 source-name checks.
 Chromium and Firefox each passed 48 scenes per WebGL version with uniform
@@ -307,7 +323,7 @@ source90*65536. No new formal tests or exclusions; full format/shader/device/clo
 qualification and final coverage remain open. See
 [sky qualification](ENVIRONMENT.md#integrated-sky-families-and-source-queues-development-2026-10-07).
 
-The private package is at **2.0.0-alpha.6**. The stable release gates remain open.
+The private package is at **2.0.0-alpha.7**. The stable release gates remain open.
 This document records blockers, not permission to reduce the requested scope.
 No format-completeness percentage is currently justified.
 

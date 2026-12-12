@@ -1,5 +1,5 @@
 import { captureSampling } from './texture-sampling.js';
-import { readTextureLayer, installTextureLayers } from './texture-layers.js';
+import { readTextureLayer, installTextureLayers, independentLayer } from './texture-layers.js';
 import * as THREE from 'three';
 import { originalMaterial } from './material-variants.js';
 import { OgreMaxError, cloneXMLData, check } from './xml.js';
@@ -484,16 +484,22 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
     alias = directive.args[0];
   }
   (material.userData.ogreTextureAliases ||= []).push(alias || null);
-  if (!texture && !assigned && !alias) {
+  if (texture) check(texture.args[0], 'Texture filename missing');
+  const name = assigned ?? context.textureAliases?.get(alias) ?? context.defaults.get(alias) ?? texture?.args[0];
+  let slot = layers && material.map ? 'ogreLayer' + index : 'map';
+  const layer = layers && { slot, ...readTextureLayer(node, numeric), channel: 0,
+    custom: node.children.some(n => ['colour_op', 'colour_op_ex', 'alpha_op_ex'].includes(n.command)) };
+  const independent = !name && layer && independentLayer(layer);
+  if (independent) {
+    // Maya exports both standalone manual passes and blends after foliage.
+    // Preserve the ordinal while reserving map for the first sampled image.
+    layer.independent = true;
+    layer.slot = slot = 'ogreLayer' + index;
+  } else if (!name && !alias) {
     diagnostic(node);
     (material.userData.ogreTextureSlots ||= []).push(null);
     return;
   }
-  if (texture) check(texture.args[0], 'Texture filename missing');
-  const name = assigned ?? context.textureAliases?.get(alias) ?? context.defaults.get(alias) ?? texture?.args[0];
-  let slot = layers?.length ? 'ogreLayer' + index : 'map';
-  const layer = layers && { slot, ...readTextureLayer(node, numeric), channel: 0,
-    custom: node.children.some(n => ['colour_op', 'colour_op_ex', 'alpha_op_ex'].includes(n.command)) };
   if (layer) layers.push(layer);
   const emissive = node.children.some(n => n.command === 'colour_op_ex' && n.args.join(' ') === 'add src_texture src_current');
   if (context.profile === 'starmade' && emissive) slot = 'emissiveMap';
@@ -502,14 +508,16 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
   // Retain the actual texture, including caller edits and pending images.
   // Never replay script setters on a borrowed texture. Capture units need
   // their own sampling descriptors, rebuilt below from the original script.
-  const inherited = !assigned && !context.textureAliases?.has(alias)
+  const inherited = !independent && !assigned && !context.textureAliases?.has(alias)
     ? context.inheritTexture?.(ogreTechniqueIndex, ogrePassIndex, index) : undefined;
-  const map = inherited ?? (name ? context.texture(name, alias) : new THREE.Texture());
-  if (!name && !inherited) context.allocated?.add(map);
+  // Validate dormant sampler directives too, without allocating a GPU object.
+  const map = independent ? { offset: new THREE.Vector2(), repeat: new THREE.Vector2(1, 1),
+    center: new THREE.Vector2(), rotation: 0 } : inherited ?? (name ? context.texture(name, alias) : new THREE.Texture());
+  if (!independent && !name && !inherited) context.allocated?.add(map);
   // A named render target is a shared publication. Its UV transform belongs
   // to the texture unit, independently of other consumers of the same image.
   const capture = layer && (map.isRenderTargetTexture || map.isDepthTexture);
-  material[slot] = map;
+  material[slot] = independent ? null : map;
   (material.userData.ogreTextureSlots ||= []).push(slot);
   if (slot === 'emissiveMap' && material.emissive) material.emissive.setRGB(1, 1, 1);
   if (inherited && !capture) {
@@ -594,7 +602,7 @@ function textureUnit(node, material, context, diagnostic, index, layers) {
     }
   }
   if (capture) captureSampling(map, layer, settings);
-  if (layer && (capture || node.children.some(n => ['scroll', 'scale', 'rotate'].includes(n.command)))) {
+  if (layer && !independent && (capture || node.children.some(n => ['scroll', 'scale', 'rotate'].includes(n.command)))) {
     const matrix = textureTransform(transform);
     if (capture) layer.transform = matrix;
     else {

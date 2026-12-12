@@ -1,7 +1,7 @@
 # Consolidated XML development pass — 2026-12-12
 
 This is the current cross-family inventory, not a release certificate. The
-package remains private at `2.0.0-alpha.6`. Historical qualification notes linked
+package remains private at `2.0.0-alpha.7`. Historical qualification notes linked
 below describe individual evidence scopes; their older “missing” rows must not
 be read as a second current backlog. Existing tests pass 707/707 with source-based
 fixture and expectation updates. New regression coverage remains deferred during
@@ -532,6 +532,12 @@ conflicting image aliases.
 implicit colour format across all target shapes. [Shadow resolution](SHADOWS.md#source-shadow-texture-size)
 uses the same immutable window snapshot and independent OGRE capabilities.
 Device validation covers the actual allocation of colour and depth publications.
+
+## Maya 2.6.4 scene integration
+
+[Two full circuit exports](RESOURCE-LOCATIONS.md#shared-scripts-and-maya-exports)
+exercise shared scripts, manual RGB and alpha layers, XML mesh references
+and TGA, TIFF and PNG images. [Verification scope](V2-RELEASE-GATES.md#maya-circuits)
 
 ## Remaining V2 blockers
 

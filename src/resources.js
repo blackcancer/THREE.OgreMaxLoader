@@ -266,7 +266,7 @@ export class Resources {
     let texture;
     let synchronousError;
     const pending = cancellableRequest(this, new Promise((resolve, reject) => {
-      try { texture = loader.load(imageURL, resolve, undefined, cause => reject(new OgreMaxError('E_IO', `Cannot load texture ${url}`, { url, cause }))); }
+      try { texture = loader.load(imageURL, resolve, undefined, cause => reject(new OgreMaxError('E_IO', `Cannot load texture ${url}`, { url, cause })), url); }
       catch (cause) { synchronousError = new OgreMaxError('E_IO', `Cannot start texture ${url}`, { url, cause }); reject(synchronousError); }
     }).then(value => {
       check(!this.disposed, 'Resource transaction disposed', 'E_RUNTIME');
@@ -475,6 +475,7 @@ export class Resources {
   complete(result) {
     check(!this.disposed, 'Resource transaction disposed', 'E_RUNTIME');
     bindResourceLifecycle(result, this);
+    this.files.clear();
     this.convertedXML.clear();
     this.completed = true;
   }
