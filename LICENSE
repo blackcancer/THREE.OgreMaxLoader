@@ -8,6 +8,10 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- Render-target visibility and name resolution reference the 2008 and
+  2011 OgreMax scene readers and SceneNodeArray definitions by Derek
+  Nedelman and AND Entertainment. Portions of this work provided by
+  OgreMax (www.ogremax.com).
 - Source render-window defaults and shadow size selection follow the 2011
   OgreMax scene reader and utilities by AND Entertainment.
   Portions of this work provided by OgreMax (www.ogremax.com).

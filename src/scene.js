@@ -57,7 +57,7 @@ const movables = new WeakSet();
 /**
  * Apply OgreMax SetNodeVisibility at source scene-node boundaries. A local
  * setter touches only attached movables. A cascade also reaches child nodes,
- * preserving the bridge's visible flag on descendant node groups. Neither
+ * setting the bridge's descendant group flags only in scoped mode. Neither
  * operation descends through a movable into bones, template graphs, native
  * drawable parts, pass layers, LOD levels or camera/light helpers.
  *
@@ -67,12 +67,13 @@ const movables = new WeakSet();
  * reuses its own node for nested references and applies its local setter last.
  * @param {THREE.Object3D} owner - Source scene node or model root.
  * @param {string} visibility - Validated lower-case source mode.
+ * @param {boolean} movableOnly - Keep node groups traversable for source RTT setters.
  * @returns {void}
  * @see https://github.com/OGRECave/ogre/blob/master/OgreMain/src/OgreSceneNode.cpp
  * @see https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp
  * @internal
  */
-function setNodeVisibility(owner, visibility) {
+function setNodeVisibility(owner, visibility, movableOnly) {
   if (!['visible', 'hidden', 'treevisible', 'treehidden'].includes(visibility)) return;
   const visible = visibility.endsWith('visible'), cascade = visibility.startsWith('tree');
   const pending = [owner];
@@ -81,7 +82,7 @@ function setNodeVisibility(owner, visibility) {
       if (!cascade && isModelChild(owner, child)) continue;
       if (movables.has(child)) child.visible = visible;
       else if (cascade && child instanceof OgreSceneNode) {
-        child.visible = visible;
+        if (!movableOnly) child.visible = visible;
         pending.push(child);
       }
     }
@@ -503,7 +504,7 @@ export function scene(node, context, environmentPrevalidated, lightsPrevalidated
     result.updateMatrixWorld(true);
     applyFog(result, context.allocated);
     for (const { object, visibility } of visibilityRules) {
-      setNodeVisibility(object, visibility);
+      setNodeVisibility(object, visibility, dialect === 'ogremax' && (context.configuration?.renderTextureVisibility ?? 'scoped') !== 'scoped');
     }
     const previousUpdates = updates.slice();
     updates.length = 0;

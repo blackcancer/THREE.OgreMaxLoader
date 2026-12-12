@@ -437,6 +437,9 @@ implement the scene reader's anonymous child for animations and target links.
 [Visibility](SCENE-STRUCTURE.md#node-and-model-visibility) and
 [render textures](RENDER-TEXTURES.md#model-visibility-during-capture) follow
 model attachment boundaries in both graph modes.
+[Source visibility policies](RENDER-TEXTURES.md#source-visibility-policies)
+implement initial, pre-draw and post-draw list setters with distinct
+2008 node and 2011 entity lookup, including movable plane owners.
 
 ## Simultaneous pose and morph rendering
 

@@ -1,5 +1,15 @@
 # V2.0.0 release gates
 
+On 2026-12-12 temporary [source visibility](RENDER-TEXTURES.md#source-visibility-policies)
+probes passed 932 Node checks. Chromium and Firefox each passed 688 WebGL1
+and 880 WebGL2 checks for overlapping lists, direct peers, manual updates,
+failure recovery and RGBA8 or L8 publication. WebGL1 used the documented
+BYTE_RGBA alternative. Each browser and API passed another 592 checks for
+reparenting during draws, reference suppression and last-face rollback.
+Model imports in both graph modes produced 328 frames, 1,640 matching
+pixels and 432 cube face checks in each browser. These probes are outside
+the permanent coverage report.
+
 On 2026-12-12 temporary [submesh binding](MESH-XML-INVENTORY.md#submesh-texture-aliases)
 probes passed 355 Node assertions for borrowed images, indexed records,
 malformed slots and unload. Chromium and Firefox each passed 224 checks

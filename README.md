@@ -242,6 +242,9 @@ Program adapters can map XML texture units to individual uniforms or to
 array entries such as `uniform:views[0]`. Managed frames check the actual
 linked sampler type before upload. See [sampler bindings](docs/RENDER-TEXTURES.md#indexed-program-samplers).
 
+Set [`loader.renderTextureVisibility`](docs/RENDER-TEXTURES.md#source-visibility-policies)
+to `ogremax2008` or `ogremax2011` for the readers' persistent visibility
+changes. The default `scoped` mode restores flags after each capture.
 Use `loader.renderTextureCamera` to supply a view before XML lookup.
 [Camera selection and face orientations](docs/RENDER-TEXTURES.md#named-cube-cameras-and-application-views)
 Scene empty-name defaults, duplicate guards, typed RTT references, nonrecursive

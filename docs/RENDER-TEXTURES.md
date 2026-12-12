@@ -156,6 +156,51 @@ diagnostics combine both techniques and projections with a mirror RTT nested in
 a source draw callback, correct pixel probes, state restoration and GL error zero.
 These cases do not qualify all reflected materials, planes, devices or failures.
 
+## Source visibility policies
+
+Set `loader.renderTextureVisibility` before parsing or loading. The setting
+is captured at operation entry. DotScene always uses scoped visibility.
+The two historical modes select a reader explicitly, independent of the
+exporter's version number.
+
+| Value | Cube and list name lookup | Visibility after a successful draw |
+| --- | --- | --- |
+| `scoped` (default) | Version-aware lookup described below | Previous flags restored |
+| `ogremax2008` | [Scene node](https://www.drivehq.com/folder/p4906403/1245180367.aspx) | Source post-update setters |
+| `ogremax2011` | [Entity attachment node](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1861-L1889), including [plane entities](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L3006-L3016) | Source post-update setters |
+
+```js
+loader.renderTextureVisibility = 'ogremax2011';
+const scene = await loader.load('hall.scene');
+scene.userData.updateOgreRenderTextures(renderer, 'mirror', camera);
+```
+
+The [2008 node array](https://www.drivehq.com/folder/p4906403/1245194823.aspx)
+and [2011 node array](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxTypes.hpp#L845-L858)
+apply visibility only to directly attached movables. Both source modes
+follow the [render target event order](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L769-L823).
+
+1. At binding, hide both lists, even on manual targets. An object in
+   `hiddenObjects` can stay hidden until the first successful capture.
+2. Before drawing, suppress the reference owner's peers when
+   `hideRenderObject` is enabled. Hide the hidden list and then show the
+   exclusive list. The exclusive list wins an overlap.
+3. After drawing, show suppressed peers and the hidden list, then hide
+   the exclusive list. A later target can change these flags again.
+
+Each cube face has its own event pair. Owners are retained by identity
+and their direct children are evaluated at each event. Node groups stay
+traversable under `treehidden` so a later setter can reveal a direct peer.
+A detached reflection equation has no owner. An absent cube or list name
+produces `I_RENDER_OBJECT_MISSING` and no visibility change. Cubes without
+an owner use the resolved camera position or the scene origin. Ambiguous
+references fail. Missing required XML attributes still fail preflight.
+
+A failed capture rolls back visibility set by that target, including
+earlier faces. Already completed targets keep their changes. Application
+reparenting and other callback effects are outside this rollback.
+The loader extends the same list rules to 1D and volume captures.
+
 ## Model visibility during capture
 
 The [scene-model visibility boundary](SCENE-STRUCTURE.md#node-and-model-visibility)
@@ -170,14 +215,14 @@ reconstruction does not restore the binding or the model ownership record.
 Node visibility setters run before exclusive lists are bound in synchronous
 and asynchronous loading. Thus `treevisible` cannot accidentally leave a
 reflection-only object visible on screen. Inside a capture, exclusive
-inclusion follows reference and hidden-list suppression. The previous
-visible values are restored after the draw.
+inclusion follows reference and hidden-list suppression. Scoped mode restores
+the previous visible values after the draw.
 
 Render textures are created before material loading, then linked to cameras and
 objects after all XML dependencies have loaded. Their names resolve internally;
 `texture reflection` in a material script does not trigger an image request.
 
-Bindings distinguish source node, camera and movable names even when they
+Scoped bindings distinguish source node, camera and movable names even when they
 coincide. From declared OgreMax 2.6.3, a cube reference or a hidden/exclusive
 list name first selects a source entity and uses its attachment node. Cube
 cameras use that node's position. Visibility applies to its direct movables,
@@ -528,7 +573,7 @@ default to zero as in OgreMax `LoadColor`.
   the scene's optional axis and unit conversion. The first detached use
   requires a valid nonzero equation and each target owns its camera projection.
   [OgreMax reflection setup](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1718-L1767)
-- `hiddenObjects` are hidden only during that target's render. `exclusiveObjects`
+- In scoped mode, `hiddenObjects` are hidden only during that target's render. `exclusiveObjects`
   are hidden in normal rendering and shown for their specified target.
 - Without `<backgroundColor>`, the target snapshots `<environment>`'s
   `<colourBackground>` (including alpha) when loaded, or opaque black if absent.
@@ -544,8 +589,9 @@ default to zero as in OgreMax `LoadColor`.
   canvas presentation colour space or premultiplication. Unsigned captures
   retain their native integer clear. [OGRE GL3+ clear](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/RenderSystems/GL3Plus/src/OgreGL3PlusRenderSystem.cpp#L1144)
 - The framebuffer, face/mip selection, viewport, scissor, clear colour, background,
-  clipping planes, XR setting, shadow auto/forced update, object visibility and material
-  selections are restored in a `finally` block, including on render failure.
+  clipping planes, XR setting, shadow auto/forced update and material
+  selections are restored even on render failure. Object visibility follows
+  the [selected policy](#source-visibility-policies).
 
 ## Material programs and schemes
 

@@ -396,6 +396,19 @@ export class OgreMaxLoader extends THREE.Loader {
   renderTextureCamera = null;
 
   /**
+   * Visibility policy for OgreMax render textures, captured at load entry.
+   * The default scoped mode restores the pre-draw values. Use ogremax2008
+   * for scene-node names or ogremax2011 for entity and plane owner names.
+   * Both source modes hide both lists on load. A completed capture shows
+   * direct hidden and suppressed reference peers, then hides exclusive peers.
+   * Missing list and cube owners produce I_RENDER_OBJECT_MISSING diagnostics.
+   * A failed capture restores its input flags. DotScene stays scoped.
+   * @type {'scoped'|'ogremax2008'|'ogremax2011'}
+   * @see https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L769-L823
+   */
+  renderTextureVisibility = 'scoped';
+
+  /**
    * Application-owned callbacks keyed by mesh, skeleton, material, terrain, particleSystem,
    * externalItem, resourceLocation or octree.
    * For binary .mesh and .skeleton URLs a matching adapter receives the

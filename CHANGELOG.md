@@ -9,6 +9,10 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Add `renderTextureVisibility` modes for the 2008 and 2011 OgreMax readers.
+  Resolve scene nodes or entity owners, apply capture visibility per face
+  and roll back failed targets. Existing scenes keep scoped visibility.
+
 ## [2.0.0-alpha.6] – 2026-12-12
 
 Private development build. Stable release qualification is still open.

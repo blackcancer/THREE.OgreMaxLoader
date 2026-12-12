@@ -84,14 +84,16 @@ export function nameMovable(source, object, parent, reader, dialect) {
  * own movables. A direct host reference selects only its local objects.
  * A native reference or world-geometry holder can be used as a single object.
  * @param {THREE.Object3D} reference - Bound source node or reflection movable.
+ * @param {boolean} [modelScope] - Explicit logical model boundary on a stored source node.
  * @returns {THREE.Object3D[]} Fresh list of direct logical movables, possibly empty.
  * @internal
  */
-export function renderReferenceObjects(reference) {
-  const owner = nodes.has(reference.userData.ogre?.tag) ? reference
+export function renderReferenceObjects(reference, modelScope) {
+  if (modelScope !== undefined && reference.userData.ogreTerrainWorldNode) return [reference];
+  const owner = modelScope !== undefined || nodes.has(reference.userData.ogre?.tag) ? reference
     : nodes.has(reference.parent?.userData.ogre?.tag) ? reference.parent : null;
   if (!owner) return [reference];
-  const imported = reference !== owner && isModelChild(owner, reference);
+  const imported = modelScope ?? (reference !== owner && isModelChild(owner, reference));
   return owner.children.filter(object => isOgreNameOwner(object) && movables.has(object.userData.ogre?.tag)
     && isModelChild(owner, object) === imported);
 }
@@ -114,14 +116,16 @@ export function publishCubeViews(root, names) {
  * Resolve current graph names using known XML namespaces before native fallback.
  * Targets select nodes; RTT cameras select cameras; reflections select logical
  * movables. Versioned RTTs can select the entity namespace before using the
- * shared visibility lookup. An entity lookup excludes untyped native objects.
+ * shared visibility lookup. Version-specific source modes restrict names
+ * to imported scene nodes or source entity declarations including planes.
+ * An entity lookup excludes untyped native objects.
  * Same-label nodes and movables are legal and never inherently ambiguous.
  * Untagged native graphs retain unique-name compatibility; resource submeshes,
  * opaque XML holders and prototype-shaped tags never become source namespace
  * entries. Typed entries take priority over identically named adapter descendants.
  * @param {THREE.Object3D} root - Current imported or native graph; never mutated.
  * @param {string} name - Exact case-sensitive name.
- * @param {'node'|'movable'|'camera'|'visibility'|'entity'} namespace - Binding category.
+ * @param {'node'|'movable'|'camera'|'visibility'|'entity'|'renderEntity'|'renderNode'} namespace - Binding category.
  * @param {boolean} [required=true] - False allows an absent target with explicit position.
  * @param {string} [code='E_FORMAT'] - Caller binding error category.
  * @param {Map<string, THREE.Camera|null>} [faces] - Detached cameras available at this XML position.
@@ -138,7 +142,7 @@ export function findOgreObject(root, name, namespace, required = true, code = 'E
     else if (movables.has(tag)) {
       movableMatches.push(object);
       if (tag === 'camera') cameraMatches.push(object);
-      if (tag === 'entity' && !object.userData.ogreBatchMember) entityMatches.push(object);
+      if ((tag === 'entity' || namespace === 'renderEntity' && tag === 'plane') && !object.userData.ogreBatchMember) entityMatches.push(object);
     } else if (tag === undefined) nativeMatches.push(object);
   });
   if (namespace === 'camera' && faces?.has(name)) {
@@ -146,9 +150,10 @@ export function findOgreObject(root, name, namespace, required = true, code = 'E
     check(face, `Missing or ambiguous camera name ${name}`, code);
     cameraMatches.push(face);
   }
-  const typed = namespace === 'entity' ? entityMatches : namespace === 'node' ? nodeMatches : namespace === 'camera' ? cameraMatches
+  const sourceEntity = namespace === 'entity' || namespace === 'renderEntity';
+  const typed = sourceEntity ? entityMatches : namespace === 'node' || namespace === 'renderNode' ? nodeMatches : namespace === 'camera' ? cameraMatches
     : namespace === 'visibility' && nodeMatches.length ? nodeMatches : movableMatches;
-  const matches = typed.length || namespace === 'entity' ? typed : nativeMatches;
+  const matches = typed.length || sourceEntity || namespace === 'renderNode' ? typed : nativeMatches;
   check(matches.length <= 1 && (!required || matches.length === 1), `Missing or ambiguous ${namespace} name ${name}`, code);
   return matches[0] || null;
 }

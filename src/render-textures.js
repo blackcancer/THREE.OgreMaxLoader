@@ -1,3 +1,4 @@
+import { bindSourceVisibility, sourceVisibility } from './render-visibility.js';
 import { cloneViewCamera } from './camera.js';
 import { registerLineTexture } from './texture-sampling.js';
 import { projectTextureLayer, textureLayerKey } from './texture-layers.js';
@@ -124,6 +125,7 @@ function lastChild(parent, name) { return children(parent, name).at(-1); }
  * @property {boolean} hideReference Whether direct reference peers are hidden temporarily.
  * @property {THREE.Object3D} [captureOwner] Direct model movable identifying the
  * implicit attachment node for cube visibility. Position uses the physical host.
+ * @property {string} visibilityMode Scoped restoration or versioned source setters.
  * @property {boolean} entityOwnerNames Whether the versioned source reader
  * resolves cube and visibility names by entity and uses the entity's owner.
  * @internal
@@ -156,6 +158,7 @@ export function readRenderTextureValues(node, context) {
   const shadowBlocks = children(environment, 'shadows');
   const shadowBlock = context.sceneDialect === 'dotscene' ? shadowBlocks[0] : shadowBlocks.at(-1);
   const stencil = shadowTechnique(shadowBlock).startsWith('stencil');
+  const visibilityMode = context.sceneDialect === 'dotscene' ? 'scoped' : context.configuration?.renderTextureVisibility ?? 'scoped';
   const entityOwnerNames = usesOgreMaxVersion({ sceneDialect: context.sceneDialect,
     ogreMaxVersion: attr(node, 'ogreMaxVersion') || context.ogreMaxVersion || context.configuration?.ogreMaxVersion }, 6, 3);
   return sources.map(source => {
@@ -196,7 +199,7 @@ export function readRenderTextureValues(node, context) {
       else if (part.nodeName === 'exclusiveObjects') exclusive = children(part, 'exclusiveObject').map(item => required(item, 'name'));
     }
     return { source, name, width, height, depth, kind, ...storage, formatPolicy, isDepth, convertedDepth, stencil, background, alpha, planeCoefficients: plane, materials, hiddenNames: hidden, exclusiveNames: exclusive,
-      cameraName: attr(source, 'camera'), referenceName: attr(source, 'renderObjectName'), scheme: attr(source, 'scheme'), entityOwnerNames,
+      cameraName: attr(source, 'camera'), referenceName: attr(source, 'renderObjectName'), scheme: attr(source, 'scheme'), entityOwnerNames, visibilityMode,
       autoUpdate: bool(source, 'autoUpdate', true, context), clear: bool(source, 'clearEveryFrame', true, context), hideReference: bool(source, 'hideRenderObject', true, context) };
   });
 }
@@ -446,6 +449,9 @@ export class RenderTextures {
    * A named 2D reflection reuses the first detached equation registered for
    * that name in this scene. The targets keep independent cameras and projection
    * matrices. An exported movable plane takes precedence over detached equations.
+   * Scoped visibility hides exclusive objects at binding. Both source
+   * policies initially hide hidden and exclusive peers, including targets
+   * which require manual updates. All bindings resolve before the first hide.
    * Movable reflection coefficients are validated at binding and read live
    * during updates. Their derived equation uses orientation and position,
    * independently of inherited scale, matching OGRE MovablePlane.
@@ -459,7 +465,7 @@ export class RenderTextures {
     this.root = root;
     this.sourceFrame = sourceFrame;
     this.unitScale = sourceFrame === root ? 1 : sourceFrame.userData.ogreUnitScale ?? 1;
-    const exclusiveObjects = new Set();
+    const initiallyHidden = new Set();
     const detachedPlanes = new Map();
     const views = new CubeViews(sourceFrame);
     for (const entry of this.entries.values()) {
@@ -468,15 +474,26 @@ export class RenderTextures {
       check(!entry.camera || isRenderView(entry.camera), `Render texture camera ${cameraName} must be a perspective or orthographic camera`);
       entry.reference = null;
       entry.captureOwner = undefined;
-      if (referenceName) {
-        entry.reference = kind === 'cubic' && entry.entityOwnerNames
-          ? this.referenceOwner(referenceName, entry)
-          : findOgreObject(root, referenceName, kind === 'cubic' ? 'visibility' : 'movable',
-            kind !== '2d' || !(entry.planeCoefficients || detachedPlanes.has(referenceName)));
+      if (entry.visibilityMode && entry.visibilityMode !== 'scoped') {
+        if (referenceName && kind === '2d') {
+          const object = findOgreObject(root, referenceName, 'movable', false);
+          if (object?.userData.ogrePlane) entry.reference = object;
+        }
+        bindSourceVisibility(root, entry);
+        const initial = sourceVisibility(entry, true);
+        for (const object of initial.hidden) initiallyHidden.add(object);
+        for (const object of initial.exclusive) initiallyHidden.add(object);
+      } else {
+        if (referenceName) {
+          entry.reference = kind === 'cubic' && entry.entityOwnerNames
+            ? this.referenceOwner(referenceName, entry)
+            : findOgreObject(root, referenceName, kind === 'cubic' ? 'visibility' : 'movable',
+              kind !== '2d' || !(entry.planeCoefficients || detachedPlanes.has(referenceName)));
+        }
+        entry.hidden = this.visibilityObjects(entry.hiddenNames, entry.entityOwnerNames);
+        entry.exclusive = this.visibilityObjects(entry.exclusiveNames, entry.entityOwnerNames);
+        for (const object of entry.exclusive) initiallyHidden.add(object);
       }
-      entry.hidden = this.visibilityObjects(entry.hiddenNames, entry.entityOwnerNames);
-      entry.exclusive = this.visibilityObjects(entry.exclusiveNames, entry.entityOwnerNames);
-      for (const object of entry.exclusive) exclusiveObjects.add(object);
       if (kind === 'cubic') {
         entry.cubeCamera = new THREE.CubeCamera(0.1, 10000, target);
         views.add(entry);
@@ -495,7 +512,7 @@ export class RenderTextures {
       }
       for (const binding of entry.materials) this.bindMaterial(entry, binding);
     }
-    for (const object of exclusiveObjects) object.visible = false;
+    for (const object of initiallyHidden) object.visible = false;
     root.userData.ogreRenderTextures = new Map(Array.from(this.entries, ([name, entry]) => [name, entry.target]));
     root.userData.updateOgreRenderTextures = (renderer, name, view) => this.update(renderer, name, view);
     root.userData.disposeOgreRenderTextures = () => this.dispose();
@@ -683,6 +700,8 @@ export class RenderTextures {
 
   /**
    * Draw one target while preserving the caller's framebuffer and render state.
+   * In source modes each successful face shows hidden and suppressed peers,
+   * then hides exclusive ones. Failure rolls back this target's setters.
    * @param {THREE.WebGLRenderer} renderer - Active renderer.
    * @param {object} entry - Bound target descriptor.
    * @param {THREE.Camera|undefined} camera - Resolved view, optional for cube capture.
@@ -722,16 +741,28 @@ export class RenderTextures {
       xr: renderer.xr.enabled, shadow: renderer.shadowMap.autoUpdate, shadowNeedsUpdate: renderer.shadowMap.needsUpdate, background: root.background,
       clipping: renderer.clippingPlanes, mipmaps: entry.target.texture.generateMipmaps, raster: captureFramebufferRaster(renderer) };
     const visibility = new Map();
+    let sourceFlags;
     let restoreScheme;
     let restoreRuntime;
     let restoreShadows;
     let failed = false, failure;
     const setVisible = (object, visible) => { if (!visibility.has(object)) visibility.set(object, object.visible); object.visible = visible; };
+    const beginVisibility = () => {
+      sourceFlags = entry.hiddenOwners && sourceVisibility(entry);
+      for (const object of sourceFlags?.hidden ?? entry.hidden) setVisible(object, false);
+      if (!sourceFlags && entry.reference && entry.hideReference) for (const object of renderReferenceObjects(entry.captureOwner ?? entry.reference)) setVisible(object, false);
+      for (const object of sourceFlags?.exclusive ?? entry.exclusive) setVisible(object, true);
+    };
+    const finishVisibility = () => {
+      // The readers store attachment nodes, then call setVisible again
+      // after the draw. Children can move between these two callbacks.
+      const current = sourceVisibility(entry);
+      for (const object of current.hidden) setVisible(object, true);
+      for (const object of current.exclusive) setVisible(object, false);
+    };
     try {
       slices?.trim(entry.kind === 'cubic' ? 6 : entry.kind === '3d' ? entry.target.depth : 1);
-      for (const object of entry.hidden) setVisible(object, false);
-      if (entry.reference && entry.hideReference) for (const object of renderReferenceObjects(entry.captureOwner ?? entry.reference)) setVisible(object, false);
-      for (const object of entry.exclusive) setVisible(object, true);
+      beginVisibility();
       restoreScheme = prepareMaterialScheme(root, entry.scheme, material => this.configureMaterial(material));
       if (restoreScheme) {
         restoreRuntime = prepareSchemeRuntime(root);
@@ -792,7 +823,12 @@ export class RenderTextures {
         const cube = entry.cubeCamera;
         if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); }
         cube.updateMatrixWorld(true);
-        for (let face = 0; face < 6; face++) draw(cube.children[face], face);
+        for (let face = 0; face < 6; face++) {
+          // Each cube face is a distinct OGRE RenderTarget event pair.
+          if (sourceFlags && face) beginVisibility();
+          draw(cube.children[face], face);
+          if (sourceFlags && face < 5) finishVisibility();
+        }
         entry.target.texture.needsPMREMUpdate = true;
       } else {
         for (let layer = 0; layer < (entry.kind === '3d' ? entry.target.depth : 1); layer++) draw(camera, layer);
@@ -803,7 +839,7 @@ export class RenderTextures {
       try { action(); } catch (error) { if (!failed) { failed = true; failure = error; } }
     };
     for (const cleanup of [restoreShadows, restoreRuntime, restoreScheme]) restore(cleanup);
-    for (const [object, value] of visibility) restore(() => { object.visible = value; });
+    if (!sourceFlags) for (const [object, value] of visibility) restore(() => { object.visible = value; });
     restore(() => { root.background = previous.background; });
     restore(() => { renderer.clippingPlanes = previous.clipping; });
     restore(() => { renderer.autoClear = previous.autoClear; }); restore(() => { renderer.xr.enabled = previous.xr; });
@@ -818,6 +854,8 @@ export class RenderTextures {
       restore(() => renderer.state.buffers.depth.setClear(depthClear));
       restore(() => renderer.state.buffers.stencil.setClear(stencilClear));
     }
+    if (sourceFlags && !failed) restore(finishVisibility);
+    if (sourceFlags && failed) for (const [object, value] of visibility) restore(() => { object.visible = value; });
     if (failed) throw failure;
   }
 

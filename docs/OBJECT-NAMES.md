@@ -57,7 +57,11 @@ the host's local movables. The default flat graph shares a transform.
 [OgreMax mode](MODEL-NAMES.md#scene-model-transform-ownership) uses an anonymous child.
 [Details and capture order](RENDER-TEXTURES.md#model-visibility-during-capture)
 
-Hiding an RTT reference hides only the logical movables directly attached to its
+The [source visibility policies](RENDER-TEXTURES.md#source-visibility-policies)
+select either the 2008 node namespace or the 2011 entity namespace. Both
+use direct attachment setters before and after each target update.
+
+In default scoped mode, hiding an RTT reference hides only the logical movables directly attached to its
 source owner node, not child nodes. A 2D movable-plane reference uses its parent;
 a cube node reference uses itself. In the late reader path, hidden/exclusive
 lists affect the owner's direct movables. The earlier list policy changes the

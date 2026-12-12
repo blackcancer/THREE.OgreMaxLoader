@@ -30,6 +30,11 @@ the nested model's direct movables. No extra transform or animation target
 is inserted for a nested reference. For independent scene instance motion,
 select [modelRootMode](MODEL-NAMES.md#scene-model-transform-ownership).
 
+With a [source RTT policy](RENDER-TEXTURES.md#source-visibility-policies),
+a tree setter visits descendant nodes and changes their attached movables
+while leaving the Three.js groups traversable. This permits later exclusive
+lists to show an individual child under a source `treehidden` parent.
+
 Entity and billboard-set holders own the XML `visible` switch. Set
 `holder.visible = true` to restore one after loading. The child drawables
 retain their independent visibility. Cascades stop at movable boundaries,
