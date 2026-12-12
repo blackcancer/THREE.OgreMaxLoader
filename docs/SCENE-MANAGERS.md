@@ -460,10 +460,14 @@ its expected shadow controls with GL0 after the new bound-liveness scopes.
 
 ## Still open
 
+[Explicit geometry regions](SCENE-QUERIES.md#explicit-geometry-regions)
+now share owners across scene queries, PCZ and BSP visibility and stencil
+selection. The instanced manager uses the Three.js rendering grid.
+
 No octree XML field grammar is invented by this runtime index. The published
 reader's octree/portal functions are unfinished, and complete exporter grammar
 remains to establish. Open runtime work includes moving portal topology between zones,
-region-level batch query identity, custom factory registration and broader
+custom factory registration and broader
 combinations of terrain/BSP rendering and shadow-caster culling. BSP shader,
 patch, lightmap and sky conversion belong to the binary-resource adapter.
 

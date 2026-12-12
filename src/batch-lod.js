@@ -1,3 +1,4 @@
+import { bindBatchCell } from './batch-bounds.js';
 import * as THREE from 'three';
 import { check, cloneXMLData } from './xml.js';
 import { readBatchRegionValues } from './batch-region.js';
@@ -125,6 +126,7 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
         if (object.geometry && object.visible) registerVertexMirror(proxy.original, object, context);
       });
     }
+    bindBatchCell(root, region.key, region, region.members.map(member => member.base), [], controller);
     controller.selectLevel(0); root.add(controller); controllers.push({ controller, region, baseRadius: radius }); context.retain(controller);
   }
   for (const resource of resources) { resource.autoUpdate = false; for (const level of resource.levels) level.object.visible = true; }

@@ -1,3 +1,4 @@
+import { batchVisibilityTargets } from './batch-bounds.js';
 import { check } from './xml.js';
 import { attemptResourceRestore } from './resource-lifecycle.js';
 import { bspHidden } from './bsp-world.js';
@@ -93,7 +94,7 @@ export function withManagerView(scene, camera, records, draw) {
   if (!world) return draw();
   check(camera?.isCamera && !camera.isArrayCamera, 'Spatial rendering requires a single camera', 'E_UNSUPPORTED');
   camera.updateWorldMatrix(true, false);
-  const hidden = world.portals ? portalHidden(world.portals, scene, camera, records()) : bspHidden(scene, camera, records());
+  const hidden = batchVisibilityTargets(world.portals ? portalHidden(world.portals, scene, camera, records()) : bspHidden(scene, camera, records()));
   const previous = world.hidden;
   world.hidden = hidden; world.scopes++;
   return withVisibility(scene, hidden, false, draw, () => { world.scopes--; world.hidden = previous; });

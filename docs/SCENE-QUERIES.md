@@ -23,6 +23,54 @@ for (const hit of hits) console.log(hit.object, hit.distance);
 const bounds = getOgreQueryBounds(scene);
 ```
 
+## Explicit geometry regions
+
+For a resolved XML `staticGeometry` or `instancedGeometry`, a scene query
+returns one entity per occupied rendering cell. Use the live object reference
+as the identity within one load. Its parent is the named manager. The signed
+cell key is unique within that manager.
+
+```js
+for (const { object, box } of getOgreQueryBounds(scene)) {
+  const key = object.userData.ogreBatchRegion;
+  if (key !== undefined) console.log(object.parent.name, key, box);
+}
+```
+
+The owner is a non-rendering Group or the region's existing LOD controller.
+Keep the owner's transform and parent intact. Change the manager transform
+or instance placements to move geometry. The query mask defaults to the
+manager's current `userData.ogreQueryFlags`. Give the owner its own mask to
+override it. The owner's cell stays fixed when an instance moves. Empty
+instance cells have no query record. Hidden placements still contribute.
+
+Static cells retain the original baked box. Instanced cells measure live
+full-detail source placements, including native instance matrices, before
+the next render. The box and cell-centred sphere are detached snapshots.
+The culling sphere can remain larger because rendering retains the initial
+radius as a minimum. Generated LOD stages follow the original XML placements.
+Edit those placements instead of derived level or merged draw buffers.
+A query rooted at a temporary member can still inspect that subtree.
+
+PCZ membership and BSP selection use the same owners. The visibility scope
+covers all primary draws and their passes. Stencil selection maps drawables
+back to the region. Synthetic entity attributes keep their individual owners.
+
+The [OgreMax reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1116-L1163)
+builds the manager before adding extra batches. In the
+[OGRE 1.7.4 sources](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz),
+`StaticGeometry::Region::assign` centres bounds on the cell. The instanced
+builder calls `getInstancedGeometryInstance()` for the whole initial batch.
+The Three.js implementation keeps the existing XML grid for both kinds and
+groups repeated `batchCount` placements by cell. Consequently the result
+count and sphere origin can differ from OGRE 1.7.4 instanced batches.
+
+Development checks exercised 3,756 CPU assertions across generic, octree and
+PCZ scenes. Each of Chromium and Firefox passed 744 checks per WebGL version
+for main and XML texture views, including opposite zone selections, movement,
+native instance matrix edits, LODs, separate and shared draws. These checks
+are temporary and still require permanent regression fixtures.
+
 ## Query contract
 
 Unknown query/option fields and explicit null settings reject instead of silently
@@ -101,14 +149,13 @@ in `userData.ogreQueryTypeFlags`.
 | WORLD_GEOMETRY | 0x80000000 | Terrain draw owner |
 | ENTITY | 0x40000000 | Entity, ordinary mesh, plane |
 | FX | 0x20000000 | Particle system, billboard set |
-| STATIC_GEOMETRY | 0x10000000 | Explicit static manager members and merged draws |
+| STATIC_GEOMETRY | 0x10000000 | Explicit static regions |
 | LIGHT | 0x08000000 | Light |
 | FRUSTUM | 0x04000000 | Camera |
-| ALL | 0xffffffff | Explicit instanced manager members and merged draws |
+| ALL | 0xffffffff | Explicit instanced regions |
 
 The instanced batch class in 1.7.4 inherits the all-bits MovableObject
-fallback, so any nonzero type mask can match it. These flags describe
-existing graph owners. They do not merge results into one object per region.
+fallback, so any nonzero type mask can match it.
 Synthetic per-entity batches retain their entity type.
 
 With `registryOrder: true`, named imported movables occupy their original
@@ -281,7 +328,7 @@ Native/adapted geometry is a bridge extension: base positions/current instances
 are measured without changing geometry caches, and full-detail LOD is selected
 regardless of visibility. Adapted payloads may supply `ogreMeshQueryBounds` on
 their resource graph for an explicit local base-bound policy. Specialized particle/
-terrain streaming/deformation bounds, batch-region identities, arbitrary nested
+terrain streaming/deformation bounds, arbitrary nested
 singular-derived transforms, skeleton-box overrides, custom/off-axis camera
 projections, engine-wide nondefault masks, callbacks/factory ordering, exact Float32
 execution and spatial managers remain unqualified. This API does not waive those

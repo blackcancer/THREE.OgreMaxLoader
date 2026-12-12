@@ -1,3 +1,4 @@
+import { batchImplementation, batchCellBounds } from './batch-bounds.js';
 import { compareOgreNames } from './light-order.js';
 import { portalConfiguration } from './manager-view.js';
 import { portalQuery, portalZoneAt } from './portal-zones.js';
@@ -166,7 +167,9 @@ export function baseBounds(owner) {
  * Billboards expand centres by the set's default maximum dimension, even if an
  * individual billboard overrides it. Visibility/layers do not affect queries.
  * Native drawables and adapted terrain/particles use base geometry as an explicit
- * bridge; specialized payload bounds, batch regions, skeleton-box
+ * bridge. Explicit managers return one entity per ogreBatchRegion, using
+ * live full-detail instance placements and the manager query mask.
+ * Specialized payload bounds, skeleton-box
  * overrides and arbitrary graph-controller/device parity remain separate gates.
  * Only matrix caches may update; no geometry/material bounds or XML are changed.
  * @param {THREE.Object3D} root - Query graph scope; detached outsiders are excluded.
@@ -277,19 +280,24 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
     // unpositioned vertices as movables can hide an outdoor sky in a PVS
     // or feed its individual faces to a zone membership callback.
     if (spatialView && ['skyPlane', 'skyDome', 'skyBox'].includes(tag)) continue;
+    if (object !== root && batchImplementation(object)) continue;
     if (object === world || object.userData.ogrePass || object.userData.ogreShadowReceiverOverlay) continue;
+    const cell = batchCellBounds(object);
+    if (cell?.box.isEmpty()) continue;
     let type;
-    if (object.isCamera) type = 'camera';
+    if (cell) type = 'entity';
+    else if (object.isCamera) type = 'camera';
     else if (object.isLight) type = 'light';
     else if (kinds.includes(tag)) type = tag;
     else if ((tag === 'mesh' && !owned) || ((object.geometry || object.isLOD) && !owned) || tag === 'plane') type = 'entity';
     const aggregate = Boolean(type && !['camera', 'light'].includes(type));
-    const managerType = tag === 'staticGeometry' ? OgreQueryType.STATIC_GEOMETRY
-      : tag === 'instancedGeometry' ? OgreQueryType.ALL : batch;
+    const managerTag = cell ? object.parent?.userData.ogre?.tag : tag;
+    const managerType = managerTag === 'staticGeometry' ? OgreQueryType.STATIC_GEOMETRY
+      : managerTag === 'instancedGeometry' ? OgreQueryType.ALL : batch;
     pending.push(...object.children.slice().reverse().map(child => ({ object: child, owned: owned || aggregate, batch: managerType })));
     if (!type) continue;
     if (shadowOnly && ['camera', 'light'].includes(type)) continue;
-    const queryFlags = object.userData.ogreQueryFlags ?? 0xffffffff;
+    const queryFlags = object.userData.ogreQueryFlags ?? (cell && object.parent?.userData.ogreQueryFlags) ?? 0xffffffff;
     check(maskValue(queryFlags), 'Invalid movable query mask', 'E_RANGE');
     const frameOwner = ['camera', 'light'].includes(type) && object.parent ? object.parent : object;
     const frame = frameOwner.matrixWorld;
@@ -327,10 +335,10 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
         box.expandByScalar(Math.max(...dimensions));
         radius = new THREE.Vector3(...['x', 'y', 'z'].map(axis => Math.max(Math.abs(box.min[axis]), Math.abs(box.max[axis])))).length();
       }
-    } else ({ box, radius } = baseBounds(object));
+    } else ({ box, radius } = cell ?? baseBounds(object));
     check(box.isEmpty() || (finiteVector(box.min) && finiteVector(box.max)), 'Invalid local query box');
     check(Number.isFinite(radius), 'Invalid local query radius');
-    records.push({ object, type, queryFlags, typeFlags: queryTypeFlags(object, type, batch), localBox: box, frame, frameOwner, radius });
+    records.push({ object, type, queryFlags, typeFlags: queryTypeFlags(object, type, managerType), localBox: box, frame, frameOwner, radius });
   }
   // Records follow graph order, so the descendants already have final bounds
   // when their nearest movable owner absorbs them.

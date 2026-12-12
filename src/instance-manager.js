@@ -355,14 +355,16 @@ function mixedGeometryBucket(root, regionKey, members, context, ordinal) {
  * @param {THREE.Group} root - Explicit manager group.
  * @param {string} regionKey - OGRE ten-bit region identifier.
  * @param {object} context - Resource transaction with retain(Object3D).
- * @returns {function():void|null} Live matrix updater, or null if no merge applies.
+ * @returns {function():void|null} Live matrix and culling updater, or null without any mesh placements.
  * @throws {*} Invalid source geometry, preparation, cleanup or retirement failure.
  */
 export function mergeExplicitInstanceRegion(root, regionKey, context) {
-  const candidates = [];
+  const candidates = [], placements = [];
   root.traverseVisible(object => {
-    if (object.isInstancedMesh && !object.userData.ogrePass && !object.userData.ogreShadowReceiverOverlay && object.userData.ogreBatchRegion === regionKey &&
-        !Array.isArray(object.material) && !customParameterDrawLocal(object.material) && object.geometry.groups.length === 0 &&
+    if (!object.isInstancedMesh || object.userData.ogrePass || object.userData.ogreShadowReceiverOverlay ||
+        object.userData.ogreBatchRegion !== regionKey) return;
+    placements.push(object);
+    if (!Array.isArray(object.material) && !customParameterDrawLocal(object.material) && object.geometry.groups.length === 0 &&
         object.geometry.drawRange.start === 0 && object.geometry.drawRange.count === Infinity &&
         Object.values(object.geometry.attributes).every(attribute => !attribute.isInterleavedBufferAttribute &&
           attribute.count === object.geometry.attributes.position.count)) candidates.push(object);
@@ -407,7 +409,10 @@ export function mergeExplicitInstanceRegion(root, regionKey, context) {
     context.retain(mesh);
     merged.push({ mesh, members });
   }
-  if (!merged.length && !mixed.length) return null;
+  // Unmerged native draws keep a local sphere. Recompute it when the
+  // holder or instance matrices change, including single-member cells.
+  const independent = placements.filter(source => source.visible);
+  if (!placements.length) return null;
   let updating = false;
   /**
    * Prepare every draw before publishing region matrices, names and bounds.
@@ -427,6 +432,30 @@ export function mergeExplicitInstanceRegion(root, regionKey, context) {
       const region = root.userData.ogreBatchRegions[regionKey];
       let radius = baseRadius;
       const centre = new THREE.Vector3().fromArray(region.centre);
+      const standalone = [];
+      for (const source of independent) {
+        check(Number.isSafeInteger(source.count) && source.count >= 0 && source.count <= source.instanceMatrix.count,
+          'Invalid live instance count/capacity', 'E_RUNTIME');
+        const frame = inverse.clone().multiply(source.matrixWorld);
+        validateInstanceMatrix(frame);
+        const point = new THREE.Vector3(), local = new THREE.Matrix4();
+        const position = source.geometry.getAttribute('position');
+        check(position?.itemSize === 3 && position.count > 0, 'Invalid live instance geometry', 'E_RUNTIME');
+        let localRadius = 0;
+        for (let i = 0; i < source.count; i++) {
+          source.getMatrixAt(i, local);
+          validateInstanceMatrix(local);
+          for (let j = 0; j < position.count; j++) {
+            point.fromBufferAttribute(position, j).applyMatrix4(local);
+            localRadius = Math.max(localRadius, point.length());
+            point.applyMatrix4(frame);
+            radius = Math.max(radius, centre.distanceTo(point));
+          }
+        }
+        check(Number.isFinite(Math.fround(localRadius)) && Number.isFinite(Math.fround(radius)),
+          'Instance geometry overflows Float32', 'E_RANGE');
+        standalone.push({ source, frame, localRadius });
+      }
       for (const { mesh, members } of merged) {
         const names = [], matrices = [];
         const geometry = mesh.geometry;
@@ -477,6 +506,16 @@ export function mergeExplicitInstanceRegion(root, regionKey, context) {
       }
       const retirements = plans.map(plan => plan.commit()).filter(Boolean);
       region.radius = radius;
+      for (const { source, frame, localRadius } of standalone) {
+        const scale = source.matrixWorld.getMaxScaleOnAxis();
+        const sphere = new THREE.Sphere(new THREE.Vector3(), localRadius);
+        if (scale && frame.determinant() !== 0) {
+          sphere.center.copy(centre).applyMatrix4(frame.invert());
+          sphere.radius = radius * root.matrixWorld.getMaxScaleOnAxis() / scale;
+        }
+        source.boundingSphere = sphere;
+        source.boundingBox = null;
+      }
       for (const { mesh } of merged) mesh.boundingSphere.set(centre, region.radius);
       for (const { mesh } of mixed) mesh.geometry.boundingSphere = new THREE.Sphere(centre.clone(), region.radius);
       let failure, failed = false;

@@ -1,3 +1,4 @@
+import { bindBatchCell } from './batch-bounds.js';
 import * as THREE from 'three';
 import { attr, bool, check } from './xml.js';
 import { renderFlags, renderQueue } from './render-flags.js';
@@ -63,7 +64,7 @@ function regionCoordinate(min, max, origin, size) {
  * @param {Element} node - staticGeometry or instancedGeometry definition.
  * @param {THREE.Group} root - Resolved group.
  * @param {object} context - Resource transaction.
- * @returns {function():void|null} Live explicit-instance updater when members merge.
+ * @returns {function():void|null} Live explicit-instance updater for native placements and merged draws.
  * @throws {OgreMaxError} For invalid region dimensions, out-of-grid geometry or excessive instance counts.
  */
 export function buildBatch(node, root, context) {
@@ -186,10 +187,10 @@ export function buildBatch(node, root, context) {
       let region = regions.get(key);
       if (!region) {
         const centre = new THREE.Vector3(...cell.map((index, axis) => origin.getComponent(axis) + (index + 0.5) * dimensions.getComponent(axis)));
-        region = { centre, bounds: new THREE.Box3().makeEmpty() };
+        region = { centre, sources: [], draws: [], bounds: new THREE.Box3().makeEmpty() };
         regions.set(key, region);
       }
-      region.bounds.union(bounds);
+      region.bounds.union(bounds); region.sources.push(object);
       object.userData.ogreBatchRegion = key;
     }
     root.userData.ogreBatchRegions = Object.fromEntries(Array.from(regions, ([key, region]) => {
@@ -227,6 +228,11 @@ export function buildBatch(node, root, context) {
         }
       }
     }
+    root.traverse(object => {
+      const region = regions.get(object.userData.ogreBatchRegion);
+      if (region && object.visible && object.geometry && !object.userData.ogrePass && !object.userData.ogreShadowReceiverOverlay) region.draws.push(object);
+    });
+    for (const [key, region] of regions) bindBatchCell(root, key, region, region.sources, region.draws);
   }
   context.retain(root);
   return updateInstances;

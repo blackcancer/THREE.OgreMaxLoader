@@ -9,6 +9,13 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Return one query owner per explicit static or instanced rendering cell.
+  Use the XML manager mask and full-detail bounds across LODs, PCZ and BSP
+  views and stencil selection. Applications selecting temporary entities
+  should use the manager and `object.userData.ogreBatchRegion` instead.
+- Refresh unmerged instance culling spheres after holder or matrix edits.
+  [Region semantics and differences from OGRE 1.7.4](docs/SCENE-QUERIES.md#explicit-geometry-regions)
+
 ## [2.0.0-alpha.3] – 2026-12-12
 
 Private development checkpoint. Permanent regression coverage and the

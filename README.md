@@ -160,7 +160,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `OgreQueryType` | [Factory type bits and registry order](docs/SCENE-QUERIES.md#factory-type-bits-and-ordering) for spatial queries. |
 | `findOgreZoneForPoint(scene, point)` | Find the smallest [PCZ enclosure](docs/SCENE-MANAGERS.md#enclosures-and-sky-selection) around a world point. |
 | `getOgreZoneMembership(scene, owner)` | Read the last tracked home and visitor zones without advancing motion. |
-| `getOgreQueryBounds(root)` | Obtain owned movable bound records, including source camera/light origins, billboard defaults and imported base Mesh bounds. |
+| `getOgreQueryBounds(root)` | Obtain owned movable bound records, including source camera/light origins, billboard defaults, imported base Mesh bounds and [explicit geometry regions](docs/SCENE-QUERIES.md#explicit-geometry-regions). |
 | `updateOgreTransparency(root, camera)` | Refresh transparent-object ordering from XML submesh extremes (nearest transformed point) and source-default squared camera distance before rendering an externally nested graph; imported scenes rendered directly do this automatically. `camera.userData.ogreSortMode = 'depth'` selects OGRE's squared view-axis alternative. [Secondary views](docs/MESH-XML-INVENTORY.md#transparent-extrema-and-secondary-views) restore the enclosing draw order. |
 | `exportDirectories` | Optional [OgreMax export folders](docs/RESOURCE-LOCATIONS.md#ogremax-export-directories) relative to the entry document. |
 | `materialFiles` | Map exact material names to separately exported scripts. |

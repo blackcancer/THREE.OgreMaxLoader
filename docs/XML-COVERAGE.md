@@ -655,6 +655,9 @@ and isolated draw order for nested views and all four XML target shapes.
    cover automatic initial membership and dynamic world boxes. The shared
    [query filters](SCENE-QUERIES.md#factory-type-bits-and-ordering) support
    OGRE factory masks, registry order, attachment tests and node exclusion.
+   [Region queries](SCENE-QUERIES.md#explicit-geometry-regions) group temporary
+   entities and draw buckets by rendering cell. The instanced grid differs
+   from the single initial batch used by OGRE 1.7.4.
    Exporter-specific portal payloads and wider
    specialized-manager combinations still need evidence and qualification.
    [Terrain ray queries](SCENE-QUERIES.md#terrain-world-fragments)

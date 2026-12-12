@@ -1,3 +1,4 @@
+import { batchOwner } from './batch-bounds.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
 import { hasOgreFarZero, ogreCameraWorldPosition, ogreWorldPosition } from './camera.js';
@@ -149,7 +150,10 @@ export function stencilCasterDistance(root, snapshot, light, camera, options) {
     values.set(record.object, distance);
   }
   return object => {
-    for (let owner = object; owner; owner = owner.parent) if (values.has(owner)) return values.get(owner);
+    for (let owner = object; owner; owner = owner.parent) {
+      const key = batchOwner(owner) ?? owner;
+      if (values.has(key)) return values.get(key);
+    }
     return 0;
   };
 }
