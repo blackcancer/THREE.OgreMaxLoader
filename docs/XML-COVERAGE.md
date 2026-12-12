@@ -634,6 +634,9 @@ and isolated draw order for nested views and all four XML target shapes.
    [Integer GPU programs](PIXEL-FORMATS.md#integer-gpu-programs)
    [Native normalized rendering](PIXEL-FORMATS.md#native-normalized-16-bit-rendering)
 2. Qualify the remaining shadow device and renderer combinations.
+   [Per-type shadow budgets](SHADOWS.md#per-light-shadow-texture-budgets)
+   now support partial PSSM allocations, view-dependent redistribution and
+   completed per-renderer layout snapshots for adapter shaders.
    [Shadow map lifecycle](SHADOWS.md#shadow-map-lifecycle) covers XML value
    ranges, failed updates, retries and viewport recovery on WebGL1 and WebGL2.
    [Line and point texture shadows](SHADOWS.md#line-and-point-texture-shadows)

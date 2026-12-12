@@ -17,6 +17,12 @@ import { check } from './xml.js';
  * substring GL selects PF_FLOAT16_R for depth shadows, otherwise PF_FLOAT32_R.
  * @property {'gl3plus'|'ogre1.8-gl'} [textureBackend='gl3plus'] Source colour
  * attachment and sampler conventions for OgreMax XML render textures.
+ * @property {object} [shadowTextureCountPerLightType] Enable the source texture
+ * budget. An empty object requests OGRE's one texture per light. Explicit
+ * counts apply to integrated PSSM techniques. Omit for one atlas per light.
+ * @property {number} [shadowTextureCountPerLightType.directional=1] Directional tiles.
+ * @property {number} [shadowTextureCountPerLightType.spot=1] Spotlight tiles.
+ * @property {number} [shadowTextureCountPerLightType.point=1] Point light tiles.
  * @property {OgreSourceRenderWindow[]} [windows]
  * Ordered windows. Colour depth defaults to 32 bits for each window.
  * @property {boolean} [hardwareRenderToTexture=true] Source RSC_HWRENDER_TO_TEXTURE.
@@ -24,12 +30,33 @@ import { check } from './xml.js';
  */
 
 /**
+ * Snapshot SceneManager's PSSM iteration limits without retaining user objects.
+ * Only positive counts fit the source reader's nonempty per-light bindings.
+ * @param {object} [counts] - Optional source manager settings, keyed by light type.
+ * @returns {object|undefined} Frozen quotas or the existing atlas allocation policy.
+ * @throws {OgreMaxError} E_FORMAT for invalid keys or E_RANGE for invalid counts.
+ * @see https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/include/OgreSceneManager.h#L2854
+ * @internal
+ */
+function snapshotShadowCounts(counts) {
+  if (counts === undefined) return undefined;
+  check(counts && typeof counts === 'object' && !Array.isArray(counts), 'Invalid shadowTextureCountPerLightType', 'E_FORMAT');
+  const result = { directional: 1, spot: 1, point: 1 };
+  for (const [type, value] of Object.entries(counts)) {
+    check(Object.hasOwn(result, type), 'Unknown shadow light type ' + type, 'E_FORMAT');
+    check(Number.isInteger(value) && value >= 1 && value <= 65535, 'Shadow textures per light must be in 1..65535', 'E_RANGE');
+    result[type] = value;
+  }
+  return Object.freeze(result);
+}
+
+/**
  * Reduce the source window iterator to the two values actually consumed by
  * OgreMaxScene. Colour depth takes the minimum across all windows, starting
  * at 32 bits. The software shadow path assigns its size bound on each iteration,
  * so the last window wins. Keep no borrowed references across asynchronous I/O.
  * @param {OgreSourceRenderSystem} [source] - Source device description.
- * @returns {{pixelFormat:string,textureBackend:string,shadowDepthBits:number,shadowLimit:number,nonPowerOfTwoTextures:boolean}}
+ * @returns {{pixelFormat:string,textureBackend:string,shadowTextureCountPerLightType:(object|undefined),shadowDepthBits:number,shadowLimit:number,nonPowerOfTwoTextures:boolean}}
  * Immutable defaults for one resource operation.
  * @throws {OgreMaxError} E_FORMAT for invalid fields or E_RANGE for bad dimensions.
  * @internal
@@ -43,9 +70,10 @@ export function snapshotSourceRenderSystem(source = {}) {
   check(Array.isArray(windows) && typeof hardwareRenderToTexture === 'boolean' &&
     typeof nonPowerOfTwoTextures === 'boolean', 'Invalid source render capabilities', 'E_FORMAT');
   for (const key of Object.keys(source)) {
-    check(['name', 'textureBackend', 'windows', 'hardwareRenderToTexture', 'nonPowerOfTwoTextures'].includes(key),
+    check(['name', 'textureBackend', 'shadowTextureCountPerLightType', 'windows', 'hardwareRenderToTexture', 'nonPowerOfTwoTextures'].includes(key),
       'Unknown sourceRenderSystem field ' + key, 'E_FORMAT');
   }
+  const shadowTextureCountPerLightType = snapshotShadowCounts(source.shadowTextureCountPerLightType);
   let bits = 32, limit = 4096;
   for (const window of windows) {
     check(window && typeof window === 'object' && !Array.isArray(window), 'Invalid source render window', 'E_FORMAT');
@@ -62,7 +90,7 @@ export function snapshotSourceRenderSystem(source = {}) {
       limit = Math.min(width, height);
     }
   }
-  return Object.freeze({ textureBackend, pixelFormat: bits === 16 ? 'A4R4G4B4' : 'A8R8G8B8',
+  return Object.freeze({ textureBackend, shadowTextureCountPerLightType, pixelFormat: bits === 16 ? 'A4R4G4B4' : 'A8R8G8B8',
     shadowDepthBits: name.includes('GL') ? 16 : 32,
     shadowLimit: hardwareRenderToTexture ? Infinity : limit, nonPowerOfTwoTextures });
 }

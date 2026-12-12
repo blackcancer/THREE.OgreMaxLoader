@@ -13,6 +13,9 @@ precedence now drive native shadows. PSSM draws and samples split atlases
 for directional, spot and projected-point lights. The vertex projection path
 passed 1,008 exact comparisons with native single-map rendering.
 [PSSM projection and limits](docs/SHADOWS.md#pssm-vertex-projection-development-2026-12-11)
+[Per-light shadow budgets](docs/SHADOWS.md#per-light-shadow-texture-budgets)
+can count individual PSSM splits. `getOgreShadowCascades(light, renderer)`
+returns the completed grid, matrices and receiver intervals for adapters.
 [Texture shadow fitting](docs/SHADOWS.md#texture-shadows-and-mesh-detail) uses the current mesh detail and bone attachments from the first draw.
 Texture shadows publish R16F or R32F depth, or R8 luminance according to
 `useDepthTexture`. [Source renderer selection](docs/SHADOWS.md#source-depth-precision)

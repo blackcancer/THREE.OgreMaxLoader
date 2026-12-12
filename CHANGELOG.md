@@ -9,6 +9,11 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Support OGRE per-light shadow texture budgets, partial PSSM atlases
+  and independent assignments in XML render-texture views.
+- Expose completed PSSM matrices, tile viewports and receiver intervals
+  through `getOgreShadowCascades(light, renderer)`.
+
 ## [2.0.0-alpha.8] – 2026-12-12
 
 Private development build.

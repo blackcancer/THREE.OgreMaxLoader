@@ -28,6 +28,17 @@ export function bindShadowCascades(matrix, descriptor) {
 }
 
 /**
+ * Retain the immutable layout identity used by a completed caster pass.
+ * Future views replace the binding. Callers must never mutate its contents.
+ * @param {THREE.Matrix4} matrix - Active native shadow matrix identity.
+ * @returns {object|undefined} Internal split plan or undefined for a single projection.
+ * @internal
+ */
+export function boundShadowCascades(matrix) {
+  return bindings.get(matrix);
+}
+
+/**
  * Stage a square-grid atlas and independent world-to-unit-depth matrices.
  * PSSM partition intervals are unpadded camera-eye distances; padded detached
  * cameras supply caster frusta. No input camera/matrix/array is modified, no
@@ -35,12 +46,15 @@ export function bindShadowCascades(matrix, descriptor) {
  * Native viewport units are tile coordinates, not normalized texture bounds.
  * @param {THREE.Camera[]} cameras Finite prepared shadow cameras, one per split.
  * @param {Array<{near:number,far:number}>} intervals Ordered receiver partitions.
+ * @param {number} [total] Original XML split count, including unallocated splits.
+ * A partial atlas excludes its trailing edge, which belongs to the next split.
  * @returns {object} Detached atlas layout, projections and sampler description.
  * @throws {OgreMaxError} E_FORMAT for inconsistent or invalid prepared inputs.
  * @internal
  */
-export function prepareShadowCascadeFrames(cameras, intervals) {
-  check(Array.isArray(cameras) && cameras.length >= 2 && Array.isArray(intervals)
+export function prepareShadowCascadeFrames(cameras, intervals, total = cameras?.length) {
+  check(Array.isArray(cameras) && cameras.length >= 1 && Number.isSafeInteger(total)
+    && total >= 2 && total >= cameras.length && Array.isArray(intervals)
     && cameras.length === intervals.length, 'Invalid cascade frame arrays', 'E_FORMAT');
   const count = cameras.length, columns = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / columns);
   const projections = cameras.map(camera => {
@@ -59,7 +73,7 @@ export function prepareShadowCascadeFrames(cameras, intervals) {
   return { cameras: cameras.map(camera => cloneViewCamera(camera)), projections,
     frameExtents: new THREE.Vector2(columns, rows),
     viewports: cameras.map((_, index) => new THREE.Vector4(index % columns, Math.floor(index / columns), 1, 1)),
-    descriptor: Object.freeze({ count, columns, rows, matrices, ranges }) };
+    descriptor: Object.freeze({ count, total, columns, rows, matrices, ranges, complete: count === total }) };
 }
 
 /**
@@ -144,7 +158,7 @@ function constantShadowLookup(type, field, macro, fallback, splits = 1, member =
  * @internal
  */
 export function cascadeReceiverMaterial(source, count) {
-  check(source?.isMaterial && Number.isSafeInteger(count) && count >= 2, 'Invalid cascade receiver', 'E_ADAPTER');
+  check(source?.isMaterial && Number.isSafeInteger(count) && count >= 1, 'Invalid cascade receiver', 'E_ADAPTER');
   const material = cloneMaterial(source), compile = material.onBeforeCompile, key = source.customProgramCacheKey();
   const beforeRender = material.onBeforeRender;
   let capacity = count, vertexProjection = false;
@@ -207,7 +221,9 @@ export function cascadeReceiverMaterial(source, count) {
         check(!record || record.count <= capacity, 'Late PSSM layout change requires draw preparation', 'E_RUNTIME');
         return record;
       });
-      shader.uniforms[`ogre${name}CascadeMode`] = { get value() { return records().map(record => record ? 1 : 0); } };
+      // Mode zero delegates to Three.js. Only a complete atlas (one)
+      // includes its final far edge. A partial prefix (two) ends before it.
+      shader.uniforms[`ogre${name}CascadeMode`] = { get value() { return records().map(record => !record ? 0 : record.complete ? 1 : 2); } };
       shader.uniforms[`ogre${name}CascadeLayout`] = { get value() { return records().map(record => new THREE.Vector3(record?.count ?? 0, record?.columns ?? 1, record?.rows ?? 1)); } };
       shader.uniforms[`ogre${name}CascadeMatrices`] = { get value() { return records().flatMap(record => Array.from({ length: capacity }, (_, index) => record?.matrices[index] ?? new THREE.Matrix4())); } };
       shader.uniforms[`ogre${name}CascadeRanges`] = { get value() { return records().flatMap(record => Array.from({ length: capacity }, (_, index) => record?.ranges[index] ?? new THREE.Vector2())); } };
@@ -271,13 +287,14 @@ export function cascadeReceiverMaterial(source, count) {
         ${storeSlopes}
         #endif
         float getOgre${name}Cascade(int index, sampler2D map, vec2 size, float bias, float radius, vec4 coord${point ? ', float near, float far' : ''}) {
-          if (${selected('Mode', 'index')} < 0.5) return ${point ? pointFallback : 'getShadow(map, size, bias, radius, coord)'};
+          float cascadeMode = ${selected('Mode', 'index')};
+          if (cascadeMode < 0.5) return ${point ? pointFallback : 'getShadow(map, size, bias, radius, coord)'};
           vec3 ogreLayout = ${selected('Layout', 'index')};
           for (int split = 0; split < ${capacity}; split++) {
             if (float(split) >= ogreLayout.x) break;
             int offset = index * ${capacity} + split;
             vec2 range = ${selected('Ranges', 'offset')};
-            if (ogreCascadeDepth >= range.x && (ogreCascadeDepth < range.y || (float(split) == ogreLayout.x - 1.0 && ogreCascadeDepth <= range.y))) {
+            if (ogreCascadeDepth >= range.x && (ogreCascadeDepth < range.y || (cascadeMode < 1.5 && float(split) == ogreLayout.x - 1.0 && ogreCascadeDepth <= range.y))) {
               vec4 projected = ${legacy ?
                 `${selected('Matrices', 'offset')} * vec4(ogreCascadePosition + ogreCascadeNormal * ogreRead_${shadows}(index), 1.0)` : projection};
               if (projected.w <= 0.0) return 1.0;

@@ -2,7 +2,7 @@ import { billboardLocalBounds } from './billboard-bounds.js';
 import { alignBillboardReceiver } from './billboard-frame.js';
 import { trackRenderDevice, releaseAfterRestore } from './context-recovery.js';
 import { sourceShadowSize } from './source-render-system.js';
-import { orderSceneLights, shadowDistanceKey } from './light-order.js';
+import { allocateShadowTiles, orderSceneLights, shadowDistanceKey } from './light-order.js';
 import { hasVolumeLayer } from './texture-layers.js';
 import { bindOptimalPlane, checkedPlane, scenePlane } from './scene-planes.js';
 import { rasterLimits } from './framebuffer-raster.js';
@@ -517,13 +517,15 @@ function prepareFocusedPointShadow(light, view, samples, offset, unitsPerMeter, 
  * @param {number} unitsPerMeter Source unit conversion.
  * @param {number} farDistance Source coverage distance, independent of split far.
  * @param {number} size Planned per-split shadow texture size.
+ * @param {number} granted Number of leading splits granted by the current view.
+ * The complete XML split policy still controls all boundaries and padding.
  * @returns {function():void} Commit with planned native atlas frameExtents.
  * @throws {OgreMaxError} Invalid intervals, default/focused bounds or projections.
  * @internal
  */
-function preparePSSMShadow(light, view, samples, settings, offset, unitsPerMeter, farDistance, size) {
+function preparePSSMShadow(light, view, samples, settings, offset, unitsPerMeter, farDistance, size, granted) {
   const cameras = [], intervals = [];
-  for (let index = 0; index < settings.splitCount; index++) {
+  for (let index = 0; index < granted; index++) {
     const slice = pssmViewSlice(view, settings, index, unitsPerMeter);
     const preview = Object.create(light);
     preview.matrixWorld = light.matrixWorld.clone(); preview.matrix = light.matrix.clone();
@@ -537,7 +539,7 @@ function preparePSSMShadow(light, view, samples, settings, offset, unitsPerMeter
     preview.shadow.updateMatrices(preview);
     cameras.push(cloneViewCamera(preview.shadow.camera)); intervals.push({ near: slice.near, far: slice.far });
   }
-  const frames = prepareShadowCascadeFrames(cameras, intervals);
+  const frames = prepareShadowCascadeFrames(cameras, intervals, settings.splitCount);
   return prepareProjectedShadow(light, frames.projections[0], frames.cameras[0], frames);
 }
 
@@ -651,6 +653,10 @@ export function releaseShadowMaterials(root) {
  * selfShadow=false excludes shadow casters from receiving texture shadows,
  * as in OGRE. A successful configuration enables a scene pre-render hook that
  * refreshes the budget for every subsequent view, including moved cameras.
+ * With sourceRenderSystem.shadowTextureCountPerLightType, the global count
+ * budgets individual tiles. Partial PSSM allocations retain the original split
+ * boundaries. Only selected lights need atlas capacity in this mode. Omission
+ * retains one complete atlas per selected light and legacy capacity checks.
  * Pass the active camera as the second configuration argument when positional
  * lights compete for the initial texture budget or selected point lights use
  * a projected camera. Non-Scene roots must still
@@ -788,6 +794,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
   if (setupType === 'planeoptimal') checkedPlane(optimalPlane, 'Invalid optimal shadow plane normal or distance');
   const selfShadow = bool(node, 'selfShadow', true, context);
   const storageMode = shadowStorageMode(node, context);
+  const quotas = context.sceneDialect === 'dotscene' ? undefined : context.configuration?.sourceRenderSystem?.shadowTextureCountPerLightType;
   const depthBits = context.configuration?.sourceRenderSystem?.shadowDepthBits ?? 16;
   const formatPolicy = context.renderTextureFormatPolicy ?? 'convert';
   const casterMaterial = casterName ? context.material(casterName) : undefined;
@@ -843,7 +850,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
     assertResourceAlive(root);
     check(renderer.shadowMap && renderer.capabilities, 'Expected a WebGL renderer');
     trackRenderDevice(context, renderer);
-    check(size <= renderer.capabilities.maxTextureSize, 'Shadow texture exceeds device limit', 'E_RANGE');
+    if (!quotas) check(size <= renderer.capabilities.maxTextureSize, 'Shadow texture exceeds device limit', 'E_RANGE');
     const textureTechnique = technique.startsWith('texture'), lights = [];
     root.traverse(object => {
       if (object.isLight && object.shadow) {
@@ -878,12 +885,14 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
       }
     }
     eligible.sort((a, b) => a.distance - b.distance);
-    const selected = new Set(eligible.slice(0, count).map(entry => entry.light));
+    const { tiles, capacity } = allocateShadowTiles(eligible, count, setupType === 'pssm' ? settings.splitCount : 1,
+      technique.endsWith('integrated'), quotas);
+    const selected = new Set(tiles.keys());
     const textureShadows = textureTechnique && selected.size > 0;
     const storage = textureShadows ? resolveShadowStorage(renderer, storageMode, formatPolicy, depthBits) : undefined;
     const sampleStorage = storage || (textureShadows && renderer.isWebGLRenderer && supportsShadowSlope(renderer));
     if (casterMaterial && !distanceMaterial) check(!Array.from(selected).some(light => light.isPointLight), 'Point shadow caster adapter requires MeshDistanceMaterial', 'E_ADAPTER');
-    if (setupType === 'uniformfocused' || setupType === 'lispsm' || setupType === 'pssm') {
+    if ((!quotas || textureShadows) && (setupType === 'uniformfocused' || setupType === 'lispsm' || setupType === 'pssm')) {
       check(camera?.isCamera, 'Focused shadows require the active camera');
     }
     const cascaded = setupType === 'pssm' && technique !== 'none' && selected.size > 0;
@@ -899,13 +908,13 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
       }
     };
     if (cascaded) {
-      const columns = Math.ceil(Math.sqrt(settings.splitCount)), rows = Math.ceil(settings.splitCount / columns);
+      const columns = Math.ceil(Math.sqrt(capacity)), rows = Math.ceil(capacity / columns);
       validateAtlas(columns, rows, 'PSSM');
       const uniforms = renderer.capabilities.maxFragmentUniforms;
-      if (uniforms !== undefined) check((settings.splitCount * 5 + 2) * selected.size < uniforms,
+      if (uniforms !== undefined) check((capacity * 5 + 2) * selected.size < uniforms,
         'PSSM sampler arrays exceed fragment uniform capacity', 'E_RANGE');
     }
-    if (setupType === 'planeoptimal' && technique !== 'none') {
+    if (setupType === 'planeoptimal' && technique !== 'none' && (!quotas || textureShadows)) {
       check(camera?.isCamera, 'Plane-optimal shadows require the active camera');
     }
     const projectedPoint = technique !== 'none' && Array.from(selected).some(light => light.isPointLight);
@@ -975,8 +984,12 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
     const projections = [];
     const worldPlane = setupType === 'planeoptimal' && textureShadows ? scenePlane(optimalPlane, conversion ?? root) : null;
     for (const object of lights) {
+      if (quotas && !selected.has(object)) {
+        projections.push(() => restorePlaneOptimalShadow(object));
+        continue;
+      }
       if (cascaded && selected.has(object)) {
-        projections.push(preparePSSMShadow(object, camera, samples, settings, offset, unitsPerMeter, farDistance, size));
+        projections.push(preparePSSMShadow(object, camera, samples, settings, offset, unitsPerMeter, farDistance, size, tiles.get(object)));
         continue;
       }
       if (technique !== 'none' && selected.has(object) && (setupType === 'planeoptimal' || object.isPointLight)) {
@@ -1017,7 +1030,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
             if (!eligible[index]) return prepareShadowVariant(nonReceiverVariants, material, () => nonReceivingShadowMaterial(material), rollback, context);
             const base = modulative ? prepareShadowVariant(variants, material, () => modulativeShadowMaterial(material, uniforms), rollback, context) : material;
             const receiver = projectedPoint && !receiverMaterial ? prepareShadowVariant(pointVariants, base, () => projectedPointReceiverMaterial(base), rollback, context) : base;
-            const cascade = cascaded ? prepareShadowVariant(cascadeVariants, receiver, () => cascadeReceiverMaterial(receiver, settings.splitCount), rollback, context) : receiver;
+            const cascade = cascaded ? prepareShadowVariant(cascadeVariants, receiver, () => cascadeReceiverMaterial(receiver, quotas ? 1 : settings.splitCount), rollback, context) : receiver;
             const selected = sampleStorage ? prepareShadowVariant(storageVariants, cascade, () => storageReceiverMaterial(cascade), rollback, context) : cascade;
             const result = primitiveBias(selected);
             if (object.isLine && result !== material) result.linewidth = material.linewidth ?? 1;
@@ -1074,7 +1087,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
             if (!eligible[index]) return prepareShadowVariant(invisibleReceiverVariants, receiverMaterial, () => new THREE.MeshBasicMaterial({ visible: false }), rollback, context);
             const receiver = prepareShadowVariant(cache, material, () => receiverRaster(
               projectedPoint ? projectedPointReceiverMaterial(receiverMaterial) : cloneMaterial(receiverMaterial), material, object), rollback, context);
-            const cascade = cascaded ? prepareShadowVariant(cascadeVariants, receiver, () => cascadeReceiverMaterial(receiver, settings.splitCount), rollback, context) : receiver;
+            const cascade = cascaded ? prepareShadowVariant(cascadeVariants, receiver, () => cascadeReceiverMaterial(receiver, quotas ? 1 : settings.splitCount), rollback, context) : receiver;
             const selected = sampleStorage ? prepareShadowVariant(storageVariants, cascade, () => storageReceiverMaterial(cascade), rollback, context) : cascade;
             return primitiveBias(skin ? skinVariant(selected, () => cloneMaterial(selected)) : selected);
           });
@@ -1199,7 +1212,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
     }
     // Reset native spot defaults before destination controllers install their
     // fitted/custom matrices. Commit point layouts before allocating atlas sizes.
-    for (const object of lights) if (object.isSpotLight) {
+    for (const object of lights) if (object.isSpotLight && (!quotas || selected.has(object))) {
       object.shadow.focus = Math.min(1.2, THREE.MathUtils.degToRad(175) / (2 * object.angle));
       if (setupType !== 'planeoptimal' || !selected.has(object)) object.shadow.camera.updateProjectionMatrix();
     }
@@ -1214,6 +1227,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
         casterOverrides.set(object, object.castShadow);
         object.castShadow = false;
       }
+      if (quotas && !selected.has(object)) continue;
       const shadow = object.shadow;
       const extent = shadow.getFrameExtents();
       if (shadow.map && (shadow.map.width !== size * extent.x || shadow.map.height !== size * extent.y)) {

@@ -488,7 +488,7 @@ collapsed boundaries, nonpositive padded near planes, malformed integers,
 negative padding and invalid lambda reject explicitly. This deliberately strict
 human-error policy is not a claim that upstream asserts every malformed token.
 Padding affects caster frusta; receivers select contiguous unpadded camera-eye
-intervals, including the final far endpoint. Source unit conversion and camera
+intervals, including the final far endpoint when all splits are allocated. Source unit conversion and camera
 clip scale are applied consistently. Outside the source interval is unshadowed.
 
 Detached slices retain the active camera family, view, XY/off-axis footprint and
@@ -564,14 +564,73 @@ Development qualification, not formal coverage or a release certificate:
   texel-floor experiment did not solve the original boundary cases and was
   removed; the implementation retains the installed native PCF kernel.
 
-The atlas is an explicit Three.js representation, not OGRE's separate texture
-allocation model. `shadowTextures/@size` is per tile; `count` retains the bridge's
-selected-light/atlas budget. The recovered reader does not configure texture
-count per light to reserve PSSM splits; exact OGRE split-texture exhaustion is
-not emulated. Generic hard-coded non-XML GPU programs own their samplers.
-Custom oblique/reflected RTTs, unbounded/custom-device combinations and
-other exporter variants still require evidence. Scalar storage checks are
-described above.
+## Per-light shadow texture budgets
+
+The [OgreMax reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2400)
+passes the global texture count to the scene manager. The [OGRE 1.8.1
+manager](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreSceneManager.cpp#L6256-L6320)
+walks the ordered eligible lights until it runs out of textures. The
+[per-type limits](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/include/OgreSceneManager.h#L2854-L2868)
+default to one each. The reader does not automatically increase these
+limits when it creates a [PSSM setup](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreShadowCameraSetupPSSM.cpp#L101-L128).
+
+Select the budget before loading. This is a source application setting
+outside the XML grammar. It has no effect on DotScene.
+
+```js
+import {
+  OgreMaxLoader, renderOgreScene, getOgreShadowTexture, getOgreShadowCascades
+} from './OgreMaxLoader.js';
+
+const loader = new OgreMaxLoader();
+loader.sourceRenderSystem.shadowTextureCountPerLightType = {
+  directional: 3, spot: 2, point: 1
+};
+const scene = await loader.load('room.scene');
+const view = scene.getObjectByName('view');
+const sun = scene.getObjectByName('sun');
+scene.userData.configureOgreShadows(renderer, view);
+renderOgreScene(renderer, scene, view);
+const texture = getOgreShadowTexture(sun, renderer);
+const layout = getOgreShadowCascades(sun, renderer);
+```
+
+| Configuration | Effect of XML `shadowTextures/@count` |
+| --- | --- |
+| Option omitted | One full atlas per light, retaining the existing Three.js behavior |
+| Empty object | One tile per eligible light, even with multiple XML PSSM splits |
+| Per-type counts | Integrated PSSM draws leading splits up to each type's limit and the remaining global count |
+
+The option accepts positive integers up to 65535. Missing keys default to
+one. The global count may be zero. Non-integrated techniques and ordinary
+single-projection setups use one tile in source mode. If an actual grant
+would read beyond the XML split array, configuration raises `E_RANGE` before
+changing lights. Device checks use the active atlas grids. Previously drawn
+maps can remain allocated while a light is ineligible. Its publication is
+removed when the view changes. Re-entry recomputes the layout.
+
+With the example settings, a count of four and three XML splits, a sun
+followed by a spot and a point receives three tiles, the spot gets one,
+and the point gets none. If the sun leaves the camera layers, the spot
+can take both its tiles and the point takes one. The receiver uses the
+original split boundaries, even when only a prefix fits. The upper endpoint
+of a partial prefix belongs to the missing split. Receivers outside the
+allocated intervals remain lit. Caster padding still uses the original
+neighbors. Three.js packs the granted tiles into one atlas per active light.
+The XML size is per tile. The atlas may contain an unused grid cell.
+
+Custom receivers can read the last completed layout and texture together.
+The getter provides the original `splitCount`, a `complete` flag, grid
+`columns` and `rows`, and an array of allocated `splits`. Each entry has
+unpadded `near` and `far` depths, a detached world-to-unit-tile matrix and
+a normalized lower-left viewport. For a world position, multiply its
+homogeneous vector by the matrix, divide xyz by w and map xy with
+`uv * viewport.zw + viewport.xy`. The z coordinate is the comparison depth.
+The caller owns filtering, bias, comparison and the independent copies.
+Missing or stale images and non-PSSM lights have no layout. Failed caster
+draws invalidate the batch. XML target views have their own publications
+and restore the enclosing view even on failure. This API exposes layout
+information for external programs without translating their shader code.
 
 ## Later-reader camera controls (development 2026-10-07)
 

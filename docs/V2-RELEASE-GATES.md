@@ -1,5 +1,24 @@
 # V2.0.0 release gates
 
+## PSSM allocation and sampler layout
+
+On 2026-12-12 temporary Node probes passed 51,224 checks of the allocation
+loop, ordered visibility changes, capacity errors, async configuration
+snapshots and invalid keys and values. The reference enumerated each
+texture separately using the OGRE 1.8.1 iteration order.
+
+| Browser scenario | Checks per browser and context |
+| --- | ---: |
+| Prefix projections, shadowed and uncovered pixels, both projection families, main and XML texture views | 438 |
+| Directional depth at each partial or complete upper edge and 0.25 units on either side | 54 |
+| Reassigned mixed-light allocations, per-view matrices and independent returned vectors, unload | 1,161 |
+| Failed first and subsequent caster passes, retry, retained outer view and resize | 198 |
+
+Chromium and Firefox ran each row on WebGL1 and WebGL2. A separate WebGL2
+series passed 1,216 checks per browser with depth and mask publications,
+five budgets and changing light visibility. The probes do not establish
+all adapter shaders or oblique camera combinations. See [the budget contract](SHADOWS.md#per-light-shadow-texture-budgets).
+
 ## Source texture capabilities and attachment profiles
 
 Temporary checks on 2026-12-12 compared OGRE 1.8.1 GLTexture, GLPixelFormat

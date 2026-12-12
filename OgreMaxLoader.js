@@ -31,7 +31,7 @@ export { prepareOgreStencilIlluminationMaterials } from './src/stencil-illuminat
 export { createOgreStencilLightScope } from './src/illumination-lights.js';
 export { renderOgreStencilAccumulation } from './src/stencil-accumulation.js';
 export { renderOgreScene } from './src/scene-renderer.js';
-export { getOgreShadowTexture } from './src/shadow-storage.js';
+export { getOgreShadowTexture, getOgreShadowCascades } from './src/shadow-storage.js';
 export { disposeOgreResources } from './src/resource-lifecycle.js';
 export { withOgreRestoredContextCleanup } from './src/context-recovery.js';
 export { OgreMeshAnimationMixer, OgreSkeletonAnimationMixer } from './src/skeleton-mixer.js';
@@ -401,6 +401,14 @@ export class OgreMaxLoader extends THREE.Loader {
    * retains unsigned packed outputs and compact red/green views. The backend
    * choice is independent of the renderer name used for shadow precision.
    * Both settings leave DotScene render texture layout unchanged.
+   * For OgreMax XML shadowTextures, set shadowTextureCountPerLightType
+   * to {} to count individual shadow maps, one per light. For integrated
+   * PSSM, supply positive integer directional, spot and point counts to
+   * allocate multiple leading splits per light. Missing keys default to one.
+   * Global XML count limits the total, so a light may receive fewer splits.
+   * Iterations beyond splitCount raise E_RANGE before changing live lights.
+   * Omit the option for full PSSM atlases per selected light. After rendering,
+   * getOgreShadowCascades returns the published layout for custom shaders.
    * @see https://github.com/OGRECave/ogre/blob/v1-8-1/RenderSystems/GL/src/OgreGLPixelFormat.cpp#L184
    * @type {OgreSourceRenderSystem}
    * @example

@@ -67,3 +67,35 @@ export function shadowDistanceKey(light, eye, position, units) {
   check(Number.isFinite(key), 'Shadow light distance overflows Float32', 'E_RANGE');
   return key;
 }
+
+/**
+ * Allocate shadow maps in stable light order, before changing native lights.
+ * In source mode each rendered iteration consumes one texture, including
+ * the final partially allocated light. The next light restarts at split zero.
+ * The default packs every PSSM split into one budget unit for each light.
+ * Non-integrated techniques use OGRE's single iteration in source mode.
+ * @param {Array<{light:THREE.Light,distance:number}>} eligible - Sorted visible shadow casters.
+ * @param {number} count - Global XML texture count, including zero.
+ * @param {number} splits - XML splitCount for PSSM, one for other camera setups.
+ * @param {boolean} integrated - Whether the scene uses an integrated technique.
+ * @param {object} [quotas] - Per-type source limits, absent for atlas budgeting.
+ * @returns {{tiles:Map<THREE.Light,number>,capacity:number}} Ordered granted iterations and largest active atlas.
+ * @throws {OgreMaxError} E_RANGE if an active source iteration would exceed the split array.
+ * @see https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreSceneManager.cpp#L6256-L6320
+ * @internal
+ */
+export function allocateShadowTiles(eligible, count, splits, integrated, quotas) {
+  const tiles = new Map();
+  let capacity = 0, remaining = count;
+  for (const { light } of eligible) {
+    if (!remaining) break;
+    const type = light.isDirectionalLight ? 'directional' : light.isSpotLight ? 'spot' : 'point';
+    const requested = integrated && splits > 1 ? quotas?.[type] ?? 1 : 1;
+    const granted = quotas ? Math.min(remaining, requested) : splits;
+    check(granted <= splits, 'Shadow texture iterations exceed PSSM splitCount', 'E_RANGE');
+    tiles.set(light, granted);
+    capacity = Math.max(capacity, granted);
+    remaining -= quotas ? granted : 1;
+  }
+  return { tiles, capacity };
+}

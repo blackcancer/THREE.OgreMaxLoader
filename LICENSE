@@ -8,6 +8,9 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- Per-light PSSM texture budgets reference OGRE 1.8.1 SceneManager
+  and ShadowCameraSetupPSSM (OGRE contributors, MIT). The atlas layout
+  and WebGL publication API are local implementation code.
 - Source texture dimensions and the compatibility OpenGL colour profile
   reference OGRE 1.8.1 GLTexture, GLPixelFormat, GLRenderTexture and Bitwise
   (OGRE contributors, MIT). The WebGL conversion code is local.

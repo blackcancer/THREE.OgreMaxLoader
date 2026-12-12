@@ -1,3 +1,4 @@
+import { boundShadowCascades } from './shadow-cascades.js';
 import { withBillboardCasters } from './billboard-frame.js';
 import { trackRenderDevice, releaseAfterRestore, protectTargetResize } from './context-recovery.js';
 import * as THREE from 'three';
@@ -181,6 +182,47 @@ export function getOgreShadowTexture(light, renderer) {
 }
 
 /**
+ * @typedef {object} OgreShadowSplit
+ * @property {number} near Inclusive near edge in positive camera-space depth.
+ * @property {number} far Exclusive far edge except at the last complete split.
+ * @property {THREE.Matrix4} matrix Detached world-to-tile projection. Divide
+ * the projected xyz by w to get local [0,1] UV and comparison depth.
+ * @property {THREE.Vector4} viewport Normalized atlas offset xy and scale zw,
+ * measured from the lower left. Apply to the local UV after division.
+ */
+
+/**
+ * Inspect the PSSM tiles that belong to the last completed texture for a
+ * light on this renderer. The original XML split count can exceed the
+ * allocated prefix. Depth outside the returned intervals is unshadowed.
+ * Read this alongside getOgreShadowTexture after a completed pass or during
+ * an adapted receiver draw. Returned matrices and vectors are independent
+ * copies and can be changed without affecting native or other receivers.
+ * Reconfiguration without drawing retains the last valid publication until
+ * its map is invalidated, resized or detached. Temporary XML texture views
+ * expose their own layout while active. Other projection types, incomplete
+ * updates, lost contexts and released resources return undefined.
+ * @param {THREE.Light} light - Configured directional, spot or point light.
+ * @param {THREE.WebGLRenderer} renderer - Renderer owning the shadow texture.
+ * @returns {{splitCount:number,complete:boolean,columns:number,rows:number,splits:OgreShadowSplit[]}|undefined}
+ * Original split count, coverage flag, atlas grid and allocated near-to-far tiles.
+ * @example
+ * const layout = getOgreShadowCascades(light, renderer);
+ * const tile = layout?.splits[0];
+ * if (tile) shader.uniforms.nearProjection.value.copy(tile.matrix);
+ */
+export function getOgreShadowCascades(light, renderer) {
+  if (!getOgreShadowTexture(light, renderer)) return undefined;
+  const layout = renderers.get(renderer).shadows.get(light).get(light.shadow).cascades;
+  if (!layout) return undefined;
+  const { columns, rows, total, complete, matrices, ranges } = layout;
+  return { splitCount: total, complete, columns, rows, splits: ranges.map(({ x, y }, index) => ({
+    near: x, far: y, matrix: matrices[index].clone(),
+    viewport: new THREE.Vector4((index % columns) / columns, Math.floor(index / columns) / rows, 1 / columns, 1 / rows)
+  })) };
+}
+
+/**
  * Release every registration for this result, including lights whose disposal
  * listeners throw. Clear ownership before invoking those listeners.
  * @param {Map} publications - Renderer-to-light registration maps for a root.
@@ -213,6 +255,7 @@ export function disposeShadowPublications(publications) {
 function invalidate(state, record) {
   if (state.outputs.get(record.source) === record) state.outputs.delete(record.source);
   record.source = undefined;
+  record.cascades = undefined;
   record.nativeAllocation = undefined;
 }
 
@@ -234,6 +277,7 @@ function publishBatch(renderer, state, records, raster) {
     const source = record.shadow.map?.texture;
     if (!source) continue;
     record.source = source;
+    record.cascades = boundShadowCascades(record.shadow.matrix);
     record.nativeAllocation = renderer.properties.get(source).__webglTexture;
     state.outputs.set(source, record);
   }
