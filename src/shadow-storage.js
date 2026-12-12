@@ -1,3 +1,4 @@
+import { withBillboardCasters } from './billboard-frame.js';
 import { trackRenderDevice, releaseAfterRestore, protectTargetResize } from './context-recovery.js';
 import * as THREE from 'three';
 import { bool, check, children } from './xml.js';
@@ -317,7 +318,7 @@ function drawShadowAtlases(renderer, draw) {
     color.setMask(true);
     depth.setMask(true);
     depth.setClear(1);
-    draw();
+    withBillboardCasters(renderer, draw);
   } finally {
     color.reset();
     gl.colorMask(...mask);

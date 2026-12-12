@@ -1,3 +1,5 @@
+import { billboardLocalBounds } from './billboard-bounds.js';
+import { alignBillboardReceiver } from './billboard-frame.js';
 import { trackRenderDevice, releaseAfterRestore } from './context-recovery.js';
 import { sourceShadowSize } from './source-render-system.js';
 import { orderSceneLights, shadowDistanceKey } from './light-order.js';
@@ -353,8 +355,10 @@ function focusedBounds(samples, view, lightFrustum) {
     if (!object.geometry || !object.layers.test(view.layers) || object.userData.ogreShadowReceiverOverlay) continue;
     // A skinned mesh can be shared by every split and several lights.
     // Sample its live pose once, then test each frustum independently.
-    if (!samples.bounds.has(object)) samples.bounds.set(object, shadowRenderableBounds(object));
-    const bounds = samples.bounds.get(object);
+    const owner = object.parent?.userData.ogreBillboardLegacy ? object.parent : object;
+    if (!samples.bounds.has(owner)) samples.bounds.set(owner, owner === object
+      ? shadowRenderableBounds(object) : billboardLocalBounds(owner).box.applyMatrix4(owner.matrixWorld));
+    const bounds = samples.bounds.get(owner);
     if (bounds.isEmpty()) continue;
     check([...bounds.min, ...bounds.max].every(Number.isFinite), 'Invalid focused shadow object bounds');
     if (lightFrustum.intersectsBox(bounds)) sceneBounds.union(bounds);
@@ -1166,6 +1170,7 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
         ? previousReceiver.overlay
         : receiverDraw(object, configured);
       overlay.material = configured;
+      alignBillboardReceiver(object, overlay);
       if (object.isSkinnedMesh) {
         overlay.bind(object.skeleton, object.bindMatrix);
         overlay.bindMode = object.bindMode;

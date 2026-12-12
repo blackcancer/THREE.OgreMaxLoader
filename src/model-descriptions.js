@@ -26,7 +26,7 @@ import { validateExternalXML } from './external-xml.js';
  * This is CPU conversion validation, not evidence of all historical format
  * fields, exporter versions or renderer/device semantics.
  * @param {Element} object - Replaced movable XML, never mutated.
- * @param {{diagnostics: object[], strict: boolean}} context - Diagnostic policy.
+ * @param {{diagnostics: object[], strict: boolean, configuration: object}} context - Diagnostic policy and captured billboard pool mode.
  * @returns {void}
  * @throws {OgreMaxError} From the shared description converters.
  */
@@ -35,6 +35,7 @@ export function validateModelMovable(object, context) {
   const root = document.createElement('model');
   root.appendChild(object.cloneNode(true));
   const temporary = { diagnostics: context.diagnostics, strict: context.strict,
+    configuration: { billboardMode: context.configuration?.billboardMode },
     sceneDialect: 'ogremax', sceneBooleanMode: context.sceneBooleanMode,
     convertCoordinates: false, ogreMaxVersion: context.ogreMaxVersion };
   const source = attachmentXML(modelScene(root), temporary);

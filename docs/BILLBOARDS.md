@@ -204,9 +204,9 @@ These diagnostics are not the postponed automated suite or full device parity.
 | `type` | `point` | Point, common/self-oriented and common/self-perpendicular bases; CPU basis tests and five WebGL facing pixels |
 | `origin` | `center` | Nine OGRE pivots; CPU geometry/pivot and conservative-bound tests |
 | `rotationType` | `vertex` | Vertex or texture-coordinate rotation; CPU matrix and non-square UV assertions |
-| `poolSize` | Scene reader: 0; only positive values call `setPoolSize` | Omitted/zero preserves the initial 20 slots; explicit positive capacities are honored without preallocating unused Three.js quads |
+| `poolSize` | Scene reader: 0; only positive values call `setPoolSize` | Omitted/zero preserves the initial 20 slots; the default honors smaller explicit capacities, while ogre1.8 retains at least twenty slots |
 | `autoExtendPool` | true | A fixed pool rejects overflow before construction with `E_RANGE`; CPU cases at 20/21 and 2/3 slots |
-| `cullIndividual` | false | Shared set bound or conservative per-quad bounds; CPU motion/bounds and WebGL draw counts |
+| `cullIndividual` | false | Shared set bound or mode-specific per-quad bounds, see [visibility](#set-visibility-and-shadow-views). CPU motion/bounds and WebGL draw counts |
 | `sort` | false | Source-order or direction/distance back-to-front ranks; CPU camera reversal and front/back WebGL overlap pixels |
 | `accurateFacing` | false | Camera-position-facing rather than view-direction-facing; CPU camera/basis tests |
 | `queryFlags`, `visibilityFlags` | 0: leave OGRE engine defaults | Applied to each quad's raycast and Three.js layers through `renderFlags`; see [flags](FLAGS.md) |
@@ -307,3 +307,40 @@ definitions, including empty sets with invalid flags, reject before target/archi
 material effects. Material-dependent opacity still validates after resolution;
 this is not a whole-GPU/format/lifecycle guarantee. Checked identities avoid duplicate
 warnings while strict checks and resource prototype behavior remain intact.
+
+## Set visibility and shadow views
+
+Set `loader.billboardMode = 'ogre1.8'` before loading a scene or model to
+select the historical pool and distance behavior. The configuration is
+captured before asynchronous resource lookup. DotScene retains its defaults.
+
+- The [OgreMax reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2836)
+  creates the set first. [SceneManager](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/include/OgreSceneManager.h)
+  supplies twenty slots. [BillboardSet](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreBillboardSet.cpp)
+  only grows that pool. With auto-extension disabled, an explicit size of two
+  accepts twenty entries in this mode. The twenty-first rejects with E_RANGE.
+- Managed rendering measures distance from the set origin to the LOD camera.
+  Each pivot expands the local box by the larger default dimension on all
+  axes. The farthest box corner gives the radius before applying the largest
+  derived scale, following [MovableObject](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreMovableObject.cpp).
+  Individual size overrides leave this radius unchanged. Focused texture
+  shadows and scene queries use the same local box. The distance boundary
+  includes equality and zero disables the cutoff.
+- With `cullIndividual="true"`, the sphere at each transformed pivot uses
+  the larger selected dimension in converted scene units. Parent scale
+  affects the pivot, leaving this radius unchanged. Group frustum culling
+  still uses a conservative shared sphere in Three.js. This can submit extra
+  draws near the frustum edges compared with OGRE's scene manager.
+- The default `'conservative'` retains explicit small pool sizes, per-quad
+  distance cutoffs and conservative frustum spheres.
+
+Both modes align explicit OgreMax billboard casters to each configured native
+texture shadow view. [WebGLShadowMap r160](https://github.com/mrdoob/three.js/blob/r160/src/renderers/webgl/WebGLShadowMap.js)
+submits depth and distance draws without calling the ordinary pre-render hook.
+The loader therefore updates the world, model-view and normal matrices during
+submission and restores them on return or failure. Custom receiver overlays
+use the ordinary or render-texture view. Application pre-render hooks are
+not replayed. A custom projection that bakes its view into the projection
+matrix supplies only the remaining camera pose for facing. Stencil volumes
+and arbitrary application replacements of native shadow rendering are outside
+this verification.

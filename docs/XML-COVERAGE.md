@@ -8,6 +8,11 @@ fixture and expectation updates. New regression coverage remains deferred during
 development. Release still requires 100% per-file line and branch coverage.
 [Existing suite follow-up](#existing-suite-follow-up)
 
+[Billboard sets](BILLBOARDS.md#set-visibility-and-shadow-views) now share
+source bounds across queries, managed distance filtering and focused shadow
+views in the optional OGRE 1.8 mode. Both modes orient texture shadow casters
+and receiver overlays per view. Group frustum testing remains conservative.
+
 ## Source boundary
 
 The XML contract combines the published

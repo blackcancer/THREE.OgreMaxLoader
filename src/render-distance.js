@@ -1,3 +1,5 @@
+import { billboardLocalBounds } from './billboard-bounds.js';
+import { ogreWorldScale } from './camera.js';
 import { withMorphView } from './morph-view.js';
 import * as THREE from 'three';
 import { baseBounds } from './scene-queries.js';
@@ -84,6 +86,7 @@ export function renderAtDistance(root, renderer, camera) {
   let depth;
   const saved = [];
   const entityRadii = new Map();
+  const billboardRadii = new Map();
   const particleRadii = new Map();
   try {
     root.traverse(object => {
@@ -105,7 +108,8 @@ export function renderAtDistance(root, renderer, camera) {
           if (ancestor.userData.ogreParticleDistance !== undefined) { particle = ancestor; break; }
         }
       }
-      const target = entity || particle || object;
+      const set = object.parent?.userData.ogreBillboardLegacy && object.userData.ogre?.tag === 'billboard' ? object.parent : null;
+      const target = set || entity || particle || object;
       let limit = entity ? entity.userData.ogreEntityDistance : particle ? particle.userData.ogreParticleDistance : object.userData.ogreRenderingDistance;
       if (!enabled) {
         // Direct nested renderAtDistance calls can bypass the scene renderer's
@@ -128,6 +132,9 @@ export function renderAtDistance(root, renderer, camera) {
         const region = regionOwner.userData.ogreBatchRegions[object.userData.ogreBatchRegion];
         radius = region.radius * regionOwner.matrixWorld.getMaxScaleOnAxis();
         regionPosition = regionOwner.localToWorld(new THREE.Vector3().fromArray(region.centre));
+      } else if (set) {
+        if (!billboardRadii.has(set)) billboardRadii.set(set, billboardLocalBounds(set).radius * Math.max(...ogreWorldScale(set)));
+        radius = billboardRadii.get(set);
       } else if (entity) {
         if (!entityRadii.has(entity)) entityRadii.set(entity, entityRadius(entity));
         radius = entityRadii.get(entity);

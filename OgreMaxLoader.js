@@ -659,6 +659,18 @@ export class OgreMaxLoader extends THREE.Loader {
    */
   movablePositionMode = 'scaled';
   /**
+   * Choose the OgreMax billboard pool and visibility rules before parsing.
+   * The default enforces explicit small pools and filters individual quads by
+   * their physical extent. OGRE 1.8 starts with twenty slots, applies distance
+   * to the whole set and tests individual pivots using unscaled dimensions
+   * when cullIndividual is enabled. DotScene retains its existing policy.
+   * Captured before resource I/O. Invalid modes throw E_FORMAT.
+   * @type {'conservative'|'ogre1.8'}
+   * @default 'conservative'
+   * @see https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreBillboardSet.cpp
+   */
+  billboardMode = 'conservative';
+  /**
    * Exporter version to use when its XML omits `ogreMaxVersion`.
    * This identifies the OgreMax exporter independently of the XML format
    * version and the minimum OGRE engine version. A model without its own

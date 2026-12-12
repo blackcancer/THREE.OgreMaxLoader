@@ -8,6 +8,9 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- Billboard visibility and texture shadow alignment reference OGRE 1.8.1
+  BillboardSet and MovableObject (OGRE contributors, MIT) and Three.js
+  r160 WebGLShadowMap (three.js authors, MIT). The implementation is local.
 - WebGL context recovery references Three.js r160 WebGLRenderer,
   WebGLShadowMap, WebGLTextures and WebGLGeometries interfaces (three.js
   authors, MIT). The lifecycle guards are local implementation code.

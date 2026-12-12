@@ -1,3 +1,4 @@
+import { billboardLocalBounds } from './billboard-bounds.js';
 import { batchImplementation, batchCellBounds } from './batch-bounds.js';
 import { compareOgreNames } from './light-order.js';
 import { portalConfiguration } from './manager-view.js';
@@ -328,13 +329,7 @@ function collectQueryBounds(root, shadowOnly, bsp = false, attachments) {
       box.set(new THREE.Vector3(left, bottom, -far), new THREE.Vector3(right, top, 0));
       radius = object.near * 1.5;
     } else if (type === 'billboardSet') {
-      const dimensions = object.userData.ogreBillboardQueryDimensions;
-      check(Array.isArray(dimensions) && dimensions.length === 2 && dimensions.every(value => Number.isFinite(value) && value > 0), 'Invalid billboard query dimensions');
-      for (const quad of object.children) { check(finiteVector(quad.position), 'Invalid billboard query position'); box.expandByPoint(quad.position); }
-      if (!box.isEmpty()) {
-        box.expandByScalar(Math.max(...dimensions));
-        radius = new THREE.Vector3(...['x', 'y', 'z'].map(axis => Math.max(Math.abs(box.min[axis]), Math.abs(box.max[axis])))).length();
-      }
+      ({ box, radius } = billboardLocalBounds(object));
     } else ({ box, radius } = cell ?? baseBounds(object));
     check(box.isEmpty() || (finiteVector(box.min) && finiteVector(box.max)), 'Invalid local query box');
     check(Number.isFinite(radius), 'Invalid local query radius');

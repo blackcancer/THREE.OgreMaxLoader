@@ -1,5 +1,21 @@
 # V2.0.0 release gates
 
+## Billboard visibility and texture shadows
+
+Temporary checks on 2026-12-12 cover 3,543 capacity, distance, nested
+visibility and restoration assertions, 32 sync/async scene and model cases
+and eight replaced attachment cases. Models always use OgreMax semantics
+even when the caller selects DotScene for scenes.
+
+Chromium and Firefox each ran WebGL1 and WebGL2. Each browser/context
+pair passed 504 caster checks plus 720 checks including custom receivers.
+They exercise both pool modes, individual and grouped bounds, directional,
+point and spot lights, both depth storage switches, main and XML texture
+views, explicit caster failure, retry, and front/back transparent passes.
+These checks inspect draw matrices, callback counts and WebGL errors.
+They remain temporary evidence pending permanent regression coverage.
+See [visibility and limits](BILLBOARDS.md#set-visibility-and-shadow-views).
+
 ## Device recovery
 
 Temporary checks on 2026-12-12 used the browser's

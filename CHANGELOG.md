@@ -9,6 +9,10 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Align OgreMax billboards with texture shadow cameras and custom receiver
+  passes. Restore caller matrices after failed shadow submissions.
+- Add optional `billboardMode = 'ogre1.8'` for initial pool capacity, shared
+  rendering distance, focused shadow bounds and individual culling radii.
 - Restore XML shadow publication after WebGL context loss. Isolate shadow
   atlas clears and preserve caller write masks across render textures.
 - Guard managed unload and resize against stale GPU handles. Add

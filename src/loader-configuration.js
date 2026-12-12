@@ -17,6 +17,7 @@ import { ogreMaxVersionPattern } from './render-flags.js';
  * @property {'off'|'warn'|'error'} xmlValidation Reference grammar policy.
  * @property {'canonical'|'ogremax'} sceneBooleanMode Scene/model boolean spellings.
  * @property {'validate'|'ogremax'} spatialDeclarationMode OgreMax no-op handling.
+ * @property {'conservative'|'ogre1.8'} billboardMode Billboard pool and visibility rules.
  * @property {'scaled'|'ogre1.8'} movablePositionMode Local camera and light offset policy.
  * @property {'grid'|'ogre1.7'} instanceBatchMode Explicit instanced geometry partition.
  * @property {'flat'|'ogremax'} modelRootMode Scene model transform ownership.
@@ -80,6 +81,8 @@ export function snapshotLoaderConfiguration(loader) {
   check(['canonical', 'ogremax'].includes(sceneBooleanMode), 'Invalid sceneBooleanMode', 'E_FORMAT');
   const spatialDeclarationMode = loader.spatialDeclarationMode ?? 'validate';
   check(['validate', 'ogremax'].includes(spatialDeclarationMode), 'Invalid spatialDeclarationMode', 'E_FORMAT');
+  const billboardMode = loader.billboardMode ?? 'conservative';
+  check(['conservative', 'ogre1.8'].includes(billboardMode), 'Invalid billboardMode', 'E_FORMAT');
   const movablePositionMode = loader.movablePositionMode ?? 'scaled';
   check(['scaled', 'ogre1.8'].includes(movablePositionMode), 'Invalid movablePositionMode', 'E_FORMAT');
   const instanceBatchMode = loader.instanceBatchMode === undefined ? 'grid' : loader.instanceBatchMode;
@@ -129,7 +132,7 @@ export function snapshotLoaderConfiguration(loader) {
     check(typeof owner === 'string' && owner.length > 0 && typeof companion === 'string' && companion.length > 0,
       'User data source and file must be nonempty strings', 'E_RUNTIME');
   }
-  return Object.freeze({ ...snapshotExportDirectories(loader), sourceRenderSystem, resourceMode, renderTextureFormatPolicy, renderTextureVisibility, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
+  return Object.freeze({ ...snapshotExportDirectories(loader), sourceRenderSystem, resourceMode, renderTextureFormatPolicy, renderTextureVisibility, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, billboardMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
     path, texturePath, manager: loader.manager, textureLoader: loader.textureLoader, crossOrigin: loader.crossOrigin,
     withCredentials: loader.withCredentials, requestHeader: Object.freeze({ ...headers }),
     adapters: Object.freeze(adapterRecord), stencilFactories: Object.freeze(resourceMode === 'native' ? Object.create(null) : stencilRecord),

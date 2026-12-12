@@ -1,3 +1,4 @@
+import { coordinateFrame } from './camera.js';
 import { setViewOrder } from './view-order.js';
 import * as THREE from 'three';
 import { cloneMaterial, hasMaterialTransform, markMaterialTransform } from './material-variants.js';
@@ -6,7 +7,7 @@ import { attr, bool, check, child, children, color, integer, metadata, number, r
 import { objectData } from './object-data.js';
 import { drawableFlags, readMovableMask, renderFlags } from './render-flags.js';
 import { sortDot, updateOgreTransparency } from './extremes.js';
-import { billboardCameraFrame, billboardAxes, billboardVertexBasis } from './billboard-frame.js';
+import { registerBillboardFacing, billboardCameraFrame, billboardAxes, billboardVertexBasis } from './billboard-frame.js';
 import { packedRGBA } from './packed-colour.js';
 
 /** Retained source construction fields, not caller-editable metadata. @internal */
@@ -56,7 +57,8 @@ export function updateBillboardSort(set, camera) {
  * column length, which is the scale used by Three.js Sphere.applyMatrix4().
  * Refresh after changing billboard positions or scales at runtime.
  * With a camera, source raw axes expand bounds before native render-list culling;
- * individual source quads receive the same conservative axis-length guard.
+ * individual quads use the same guard by default. In ogre1.8 mode their
+ * sphere uses the selected dimensions in scene units without parent scale.
  * No camera uses an identity source frame, retaining the prior DotScene policy.
  * @param {THREE.Group} set - XML billboard set.
  * @param {THREE.Camera} [camera] - Current view, including a reflected RTT camera.
@@ -67,6 +69,19 @@ export function updateBillboardBounds(set, camera) {
   const group = set.userData.ogreBillboardGroupCull;
   if (!group && !camera) return;
   if (!set.children.length) return;
+  if (!group && set.userData.ogreBillboardLegacy) {
+    const unit = coordinateFrame(set)?.userData.ogreUnitScale ?? 1;
+    for (const quad of set.children) {
+      quad.updateWorldMatrix(true, false);
+      const scale = quad.matrixWorld.getMaxScaleOnAxis();
+      quad.frustumCulled = scale > 0;
+      if (scale > 0) {
+        const radius = unit * Math.max(Math.abs(quad.scale.x), Math.abs(quad.scale.y));
+        quad.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius / scale);
+      }
+    }
+    return;
+  }
   const frame = camera && set.children.some(quad => sourceFrames.has(quad)) ? billboardCameraFrame(set, camera)
     : { orientation: new THREE.Quaternion(), position: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, -1) };
   const growth = new Map();
@@ -183,7 +198,8 @@ export function validateBillboardXML(node, context) {
  * Facing is evaluated per draw camera, so nested transforms and multiple viewports
  * do not share stale orientation. Geometry and texture rotations are independent.
  * `cullIndividual` enables per-quad frustum testing with a pivot-centred sphere
- * inflated conservatively for camera-facing rotation and sheared parents.
+ * inflated conservatively by default. The ogre1.8 mode uses the larger
+ * selected dimension and retains the initial twenty-slot minimum pool.
  * Otherwise all quads share a conservative set bound for group-level culling.
  * Explicit colourDiffuse follows OgreMax LoadColor: omitted RGB channels are
  * zero, while an absent colour element leaves the source material unchanged.
@@ -234,7 +250,10 @@ export function readBillboardValues(node, context) {
   const definitions = children(node, 'billboard');
   const poolSize = integer(node, 'poolSize', 20);
   check(poolSize <= 0xffffffff, 'Billboard pool size exceeds 32 bits', 'E_RANGE');
-  check(bool(node, 'autoExtendPool', true, context) || definitions.length <= (poolSize || 20), 'Billboard pool capacity exceeded', 'E_RANGE');
+  const legacy = context.sceneDialect !== 'dotscene' && context.configuration?.billboardMode === 'ogre1.8';
+  if (legacy) result.userData.ogreBillboardLegacy = true;
+  const capacity = legacy ? Math.max(20, poolSize) : poolSize || 20;
+  check(bool(node, 'autoExtendPool', true, context) || definitions.length <= capacity, 'Billboard pool capacity exceeded', 'E_RANGE');
   const defaultWidth = number(node, 'width', 10), defaultHeight = number(node, 'height', 10);
   check(defaultWidth > 0 && defaultHeight > 0, 'Billboard dimensions must be positive');
   check([defaultWidth, defaultHeight].every(value => Math.fround(value) > 0 && Number.isFinite(Math.fround(value))), 'Billboard dimensions must remain positive finite Float32');
@@ -434,6 +453,7 @@ export function billboards(node, context, xmlContext = context) {
       basis.scale(quad.scale).setPosition(quad.position);
       quad.matrixWorld.multiplyMatrices(result.matrixWorld, basis);
     };
+    if (ogremax) registerBillboardFacing(quad, quad.onBeforeRender);
   }
   // Three.js otherwise depth-sorts transparent quads even when OGRE's sort
   // switch is disabled. Reserve fractional priorities within the XML queue.

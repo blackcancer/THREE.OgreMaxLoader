@@ -80,3 +80,71 @@ export function billboardVertexBasis({ x, y }, angle) {
   check(basis.elements.every(value => Number.isFinite(Math.fround(value))), 'Billboard vertex basis overflows Float32', 'E_RUNTIME');
   return basis;
 }
+
+/** Source facing operations retained independently of application callbacks. */
+const facing = new WeakMap();
+
+/**
+ * Remember the imported facing calculation before application hooks can replace it.
+ * @param {THREE.Mesh} quad - Imported billboard.
+ * @param {Function} orient - Internal Three.js pre-render callback.
+ * @returns {void}
+ * @internal
+ */
+export function registerBillboardFacing(quad, orient) {
+  facing.set(quad, orient);
+}
+
+/**
+ * Align a separate shadow receiver draw even when its primary material is hidden.
+ * Preserve the primary matrix across nested draws and orientation failures.
+ * @param {THREE.Mesh} quad - Candidate primary drawable.
+ * @param {THREE.Mesh} overlay - Owned receiver child.
+ * @returns {void}
+ * @internal
+ */
+export function alignBillboardReceiver(quad, overlay) {
+  const orient = facing.get(quad);
+  if (!orient) return;
+  overlay.onBeforeRender = (renderer, scene, camera) => {
+    const saved = quad.matrixWorld.clone();
+    try {
+      orient(renderer, scene, camera);
+      overlay.matrixWorld.copy(quad.matrixWorld);
+    } finally { quad.matrixWorld.copy(saved); }
+  };
+}
+
+/**
+ * Face each native r160 shadow camera at submission. WebGLShadowMap calculates
+ * model-view before the shadow hook and skips the ordinary pre-render hook.
+ * Read the committed view pose without updating a controlled shadow camera.
+ * Keep borrowed callbacks and all three matrices intact on nested draws/errors.
+ * @param {THREE.WebGLRenderer} renderer - Current native device.
+ * @param {Function} draw - Synchronous atlas render.
+ * @returns {*} Result of the atlas render.
+ * @internal
+ */
+export function withBillboardCasters(renderer, draw) {
+  const original = renderer.renderBufferDirect;
+  if (typeof original !== 'function') return draw();
+  renderer.renderBufferDirect = function(camera, scene, geometry, material, object, group) {
+    const orient = scene === null && facing.get(object);
+    if (!orient) return original.apply(this, arguments);
+    const world = object.matrixWorld.clone(), view = object.modelViewMatrix.clone(), normal = object.normalMatrix.clone();
+    const pose = new THREE.Camera();
+    camera.matrixWorld.decompose(pose.position, pose.quaternion, pose.scale);
+    pose.updateMatrixWorld();
+    try {
+      orient(renderer, scene, pose);
+      object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
+      object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
+      return original.apply(this, arguments);
+    } finally {
+      object.matrixWorld.copy(world);
+      object.modelViewMatrix.copy(view);
+      object.normalMatrix.copy(normal);
+    }
+  };
+  try { return draw(); } finally { renderer.renderBufferDirect = original; }
+}

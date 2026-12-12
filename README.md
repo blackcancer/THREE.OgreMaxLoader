@@ -103,6 +103,12 @@ helper on an already converted root returns the existing restore function.
 
 In the animation loop, call `mixer.update(deltaSeconds)`. If track targets are used,
 also call `imported.userData.updateOgre()` after updating object transforms.
+
+Set `loader.billboardMode = 'ogre1.8'` before loading to use a minimum
+twenty-slot pool, shared set rendering distance and source individual
+culling radii. See [billboard visibility and shadows](docs/BILLBOARDS.md#set-visibility-and-shadow-views)
+for the default behavior and frustum limits.
+
 An imported scene rendered directly refreshes XML billboard sorting and group
 frustum bounds and transparent mesh-extreme ordering automatically.
 When it is nested in a caller-created scene, as in the example above, or when a
