@@ -462,7 +462,8 @@ its expected shadow controls with GL0 after the new bound-liveness scopes.
 
 [Explicit geometry regions](SCENE-QUERIES.md#explicit-geometry-regions)
 now share owners across scene queries, PCZ and BSP visibility and stencil
-selection. The instanced manager uses the Three.js rendering grid.
+selection. The instanced manager supports the default Three.js rendering grid
+and [OGRE 1.7 batch instances](SCENE-QUERIES.md#ogre-17-batch-instances).
 
 No octree XML field grammar is invented by this runtime index. The published
 reader's octree/portal functions are unfinished, and complete exporter grammar

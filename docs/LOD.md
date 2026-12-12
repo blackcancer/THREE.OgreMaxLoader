@@ -95,6 +95,13 @@ source versions and the full V2 release gates remain open.
 
 ## Explicit geometry-manager region LODs
 
+The default grid behavior is described below. With
+[`instanceBatchMode = 'ogre1.7'`](SCENE-QUERIES.md#ogre-17-batch-instances),
+the initial batch spans the entire manager. Each additional copy receives
+the same thresholds and a separate origin-centred controller. A copied
+batch can move to another level without changing its peers. Local placement
+matrices compose directly, preserving offsets under singular ancestors.
+
 Development 2026-10-07, private2.0.0-alpha.1. Explicit static/instanced XML
 managers no longer flatten every mesh level into simultaneous drawables. Base
 surfaces select spatial regions; each region builds one detail bucket per ordinal,

@@ -1,4 +1,4 @@
-import { bindBatchCell } from './batch-bounds.js';
+import { batchFrame, bindBatchCell } from './batch-bounds.js';
 import * as THREE from 'three';
 import { check, cloneXMLData } from './xml.js';
 import { readBatchRegionValues } from './batch-region.js';
@@ -44,20 +44,23 @@ function surfaces(root) {
  * @param {object} context - Operation resource/teardown ledger.
  * @param {Function} build - Existing nonrecursive geometry-bucket builder.
  * @param {Function} coordinate - Source ten-bit axis region selector.
+ * @param {number} [copies] - Total OGRE 1.7 instanced batches, including
+ * the first. Each receives all members and an independent origin-centred
+ * controller, including single-level managers. Omission selects grid cells.
  * @returns {BatchLODResult|undefined} Assembled manager, or no XML LOD.
  * @throws {*} Invalid region strategy, source level shape, transform or build.
  * @internal
  */
-export function buildBatchLODs(node, root, context, build, coordinate) {
+export function buildBatchLODs(node, root, context, build, coordinate, copies) {
   const resources = [];
   root.traverse(object => {
     if (!object.isLOD || !meshBatchLODLevels(object)) return;
     for (let parent = object.parent; parent && parent !== root; parent = parent.parent) if (meshBatchLODLevels(parent)) return;
     resources.push(object);
   });
-  if (!resources.length) return;
+  if (!resources.length && copies === undefined) return;
   root.updateWorldMatrix(true, true);
-  const inverse = root.matrixWorld.clone().invert(), members = [], consumed = new Set();
+  const members = [], consumed = new Set();
   for (const resource of resources) {
     const levels = meshBatchLODLevels(resource).map(level => ({ distance: level.distance, objects: surfaces(level.object) }));
     const base = levels[0].objects;
@@ -71,28 +74,38 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
   const { origin, dimensions } = readBatchRegionValues(node);
   const regions = new Map(), vertex = new THREE.Vector3();
   for (const member of members) {
-    const transform = inverse.clone().multiply(member.base.matrixWorld), bounds = new THREE.Box3();
+    const transform = batchFrame(root, member.base), bounds = new THREE.Box3();
     const position = member.base.geometry.attributes.position;
     check(position?.count > 0, 'Batch member has no positions');
     for (let i = 0; i < position.count; i++) bounds.expandByPoint(vertex.fromBufferAttribute(position, i).applyMatrix4(transform));
-    const cell = ['x', 'y', 'z'].map(axis => coordinate(bounds.min[axis], bounds.max[axis], origin[axis], dimensions[axis]));
-    const key = cell.join(':');
+    const cell = copies === undefined && ['x', 'y', 'z'].map(axis => coordinate(bounds.min[axis], bounds.max[axis], origin[axis], dimensions[axis]));
+    const key = cell ? cell.join(':') : '0';
     let region = regions.get(key);
     if (!region) {
       region = { key, strategy: member.strategy, members: [], bounds: new THREE.Box3(),
-        centre: new THREE.Vector3(...cell.map((value, i) => origin.getComponent(i) + (value + .5) * dimensions.getComponent(i))) };
+        centre: !cell ? new THREE.Vector3() : new THREE.Vector3(...cell.map((value, i) => origin.getComponent(i) + (value + .5) * dimensions.getComponent(i))) };
       regions.set(key, region);
     }
     check(region.strategy === member.strategy, 'Batch region LOD strategies differ', 'E_FORMAT');
     region.members.push(member); region.bounds.union(bounds);
   }
+  // The XML reader builds once, then calls addBatchInstance for each
+  // additional copy. Share source descriptors, never camera selection state.
+  if (copies !== undefined && regions.size) {
+    const initial = regions.get('0');
+    for (let index = 0; index < copies; index++) {
+      const key = String(index);
+      regions.set(key, { ...initial, index, key });
+    }
+  }
   const updates = [], proxies = [], controllers = [];
+  const snapshots = copies === undefined ? undefined : new WeakMap();
   root.userData.ogreRegion = { origin: origin.toArray(), dimensions: dimensions.toArray() };
   root.userData.ogreBatchRegions = {};
   for (const region of regions.values()) {
     const pixel = ['pixel_count', 'screen_ratio_pixel_count'].includes(region.strategy);
     const controller = pixel ? new PixelLOD() : new DistanceLOD();
-    controller.name = `${root.name}:lod:${region.key}`;
+    controller.name = region.index === undefined ? `${root.name}:lod:${region.key}` : `${root.name}:${region.key}`;
     controller.position.copy(region.centre);
     const min = region.bounds.min.clone().sub(region.centre), max = region.bounds.max.clone().sub(region.centre);
     const radius = new THREE.Vector3(...['x', 'y', 'z'].map(axis => Math.max(Math.abs(min[axis]), Math.abs(max[axis])))).length();
@@ -103,6 +116,7 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
     for (let ordinal = 0; ordinal < count; ordinal++) {
       const stage = new THREE.Group(); stage.name = `${controller.name}:${ordinal}`; root.add(stage);
       context.retain(stage);
+      const firstProxy = proxies.length;
       let threshold = 0;
       for (const member of region.members) {
         const level = member.levels[Math.min(ordinal, member.levels.length - 1)], source = level.object;
@@ -115,14 +129,14 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
         copy.morphTargetInfluences = source.morphTargetInfluences;
         shareDrawableSkin(copy, source);
         const holder = new THREE.Group(); holder.name = source.name;
-        holder.matrixAutoUpdate = false; holder.matrix.multiplyMatrices(inverse, source.matrixWorld); holder.add(copy); stage.add(holder);
+        holder.matrixAutoUpdate = false; holder.matrix.copy(batchFrame(root, source)); holder.add(copy); stage.add(holder);
         proxies.push({ holder, source, stage, original: member.base, region, ordinal });
       }
-      const update = build(node, stage, context); if (update) updates.push(update);
+      const update = build(node, stage, context, region.index, snapshots); if (update) updates.push(update);
       // The stage remains in manager-local coordinates after reparenting.
       stage.position.copy(region.centre).negate(); stage.updateMatrix();
       controller.addLevel(stage, ordinal ? (pixel ? 1 / threshold : threshold) : 0);
-      for (const proxy of proxies.filter(entry => entry.stage === stage)) proxy.holder.traverse(object => {
+      for (const proxy of proxies.slice(firstProxy)) proxy.holder.traverse(object => {
         if (object.geometry && object.visible) registerVertexMirror(proxy.original, object, context);
       });
     }
@@ -148,13 +162,14 @@ export function buildBatchLODs(node, root, context, build, coordinate) {
     check(!updating, 'Cannot reenter a batch LOD update', 'E_RUNTIME');
     updating = true;
     try {
-      root.updateWorldMatrix(true, true); const inverse = root.matrixWorld.clone().invert();
+      root.updateWorldMatrix(true, true);
       // Preserve source cell ownership while moving instances expand the
       // box used by distance_box. Always restart from the original bounds
       // so returning to the cell retires the previous frame's expansion.
       const boxes = new Map();
       const placements = proxies.map(({ holder, source, region, ordinal }) => {
-        const matrix = inverse.clone().multiply(source.matrixWorld);
+        const matrix = batchFrame(root, source);
+        if (!matrix) return { holder, matrix: holder.matrix, visible: false };
         check(matrix.elements.every(value => Number.isFinite(Math.fround(value))), 'Batch LOD placement overflows Float32', 'E_RANGE');
         let visible = true;
         for (let parent = source.parent; parent && parent !== root; parent = parent.parent) {

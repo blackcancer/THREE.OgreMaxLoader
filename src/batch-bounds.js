@@ -1,5 +1,30 @@
 import * as THREE from 'three';
+import { assertResourceAlive } from './resource-lifecycle.js';
 import { check } from './xml.js';
+
+const batches = new WeakMap();
+
+/**
+ * Return the live controller for one explicit OGRE 1.7 batch instance.
+ * The manager is the named instancedGeometry Group in a loaded scene. Its
+ * source placements affect every copy. Edit the returned Object3D's position,
+ * quaternion, scale or visibility to control just this copy. The controller
+ * owns the render levels and is also the object in scene query results.
+ * Lookup uses creation order and ignores display names and child reordering.
+ * @param {THREE.Group} manager - Original XML instancedGeometry group.
+ * @param {number} [index=0] - Initial batch zero or one-based additional copy.
+ * @returns {THREE.Object3D|undefined} Borrowed object, absent for grid mode,
+ * empty managers, detached copies or indices beyond the XML batchCount.
+ * @throws {OgreMaxError} E_FORMAT for a different object type, E_RANGE for
+ * noninteger or out-of-domain indices, E_RUNTIME after the scene is disposed.
+ */
+export function getOgreBatchInstance(manager, index = 0) {
+  check(manager?.isGroup && manager.userData.ogre?.tag === 'instancedGeometry', 'Expected an XML instancedGeometry manager');
+  assertResourceAlive(manager);
+  check(Number.isInteger(index) && index >= 0 && index < 65536, 'Invalid batch instance index', 'E_RANGE');
+  const owner = batches.get(manager)?.[index];
+  return owner?.parent === manager ? owner : undefined;
+}
 
 const cells = new WeakMap(), drawOwners = new WeakMap(), managers = new WeakSet();
 
@@ -9,7 +34,7 @@ const cells = new WeakMap(), drawOwners = new WeakMap(), managers = new WeakSet(
  * A region LOD already has a common ancestor and needs no additional group.
  * Private member arrays never enter serializable Three.js userData.
  * @param {THREE.Group} root - Named XML geometry manager.
- * @param {string} key - Signed x:y:z cell key.
+ * @param {string} key - Signed x:y:z cell key or decimal batch index.
  * @param {object} region - Manager-local centre and full-detail box.
  * @param {THREE.Object3D[]} sources - Unmerged placements for live bounds.
  * @param {THREE.Object3D[]} draws - Final primary surfaces for view filtering.
@@ -25,6 +50,11 @@ export function bindBatchCell(root, key, region, sources, draws, controller) {
     owner.name = root.name + ':region:' + key;
     owner.position.copy(region.centre);
     root.add(owner);
+  }
+  if (region.index !== undefined) {
+    if (!batches.has(root)) batches.set(root, []);
+    batches.get(root)[region.index] = owner;
+    owner.userData.ogreBatchInstance = region.index;
   }
   owner.userData.ogreBatchRegion = key;
   managers.add(root);
@@ -69,6 +99,23 @@ export function batchVisibilityTargets(hidden) {
 }
 
 /**
+ * Compose a placement in a manager or detail stage without inverting
+ * world matrices. This retains local coordinates below a zero scale or
+ * a large translated batch, even when world-space subtraction loses bits.
+ * Detached sources have no relative placement in this batch.
+ * @param {THREE.Object3D} root - Manager or detail stage.
+ * @param {THREE.Object3D} source - Current source with updated matrices.
+ * @returns {THREE.Matrix4|undefined} Owned transform if still attached.
+ * @internal
+ */
+export function batchFrame(root, source) {
+  const frame = new THREE.Matrix4();
+  let parent = source;
+  while (parent && parent !== root) { frame.premultiply(parent.matrix); parent = parent.parent; }
+  return parent ? frame : undefined;
+}
+
+/**
  * Measure full-detail placements relative to the original cell centre.
  * The current source matrices remain authoritative before the next render,
  * including invisible members and repeated instances. A collapsed manager
@@ -86,10 +133,8 @@ export function batchCellBounds(owner) {
   if (moving) {
     const point = new THREE.Vector3(), matrix = new THREE.Matrix4();
     for (const source of sources) {
-      const frame = new THREE.Matrix4();
-      let parent = source;
-      while (parent && parent !== root) { frame.premultiply(parent.matrix); parent = parent.parent; }
-      if (!parent) continue;
+      const frame = batchFrame(root, source);
+      if (!frame) continue;
       const count = source.isInstancedMesh ? source.count : 1;
       check(Number.isSafeInteger(count) && count >= 0 && (!source.isInstancedMesh || count <= source.instanceMatrix.count),
         'Invalid region instance count', 'E_RANGE');

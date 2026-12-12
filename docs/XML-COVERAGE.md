@@ -1,7 +1,7 @@
 # Consolidated XML development pass — 2026-12-12
 
 This is the current cross-family inventory, not a release certificate. The
-package remains private at `2.0.0-alpha.3`. Historical qualification notes linked
+package remains private at `2.0.0-alpha.4`. Historical qualification notes linked
 below describe individual evidence scopes; their older “missing” rows must not
 be read as a second current backlog. Existing tests pass 707/707 with source-based
 fixture and expectation updates. New regression coverage remains deferred during
@@ -656,8 +656,9 @@ and isolated draw order for nested views and all four XML target shapes.
    [query filters](SCENE-QUERIES.md#factory-type-bits-and-ordering) support
    OGRE factory masks, registry order, attachment tests and node exclusion.
    [Region queries](SCENE-QUERIES.md#explicit-geometry-regions) group temporary
-   entities and draw buckets by rendering cell. The instanced grid differs
-   from the single initial batch used by OGRE 1.7.4.
+   entities and draw buckets by rendering cell. The optional
+   [OGRE 1.7 partition](SCENE-QUERIES.md#ogre-17-batch-instances) now supports
+   one initial batch and independently addressable copies.
    Exporter-specific portal payloads and wider
    specialized-manager combinations still need evidence and qualification.
    [Terrain ray queries](SCENE-QUERIES.md#terrain-world-fragments)

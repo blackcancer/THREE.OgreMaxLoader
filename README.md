@@ -1,6 +1,6 @@
 # OgreMax XML Loader for Three.js
 
-**2.0.0-alpha.3** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
+**2.0.0-alpha.4** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
 meshes, skeleton and vertex animations, and common scene elements to Three.js
 objects. **Complete OgreMax format coverage is not yet achieved.** See the
 [compatibility matrix](docs/COMPATIBILITY.md) for implemented behavior, known gaps,
@@ -159,6 +159,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `queryOgreScene(root, query, options)` | Query movable bounds using XML masks. Legacy terrain ray queries can also return a surface point from adapter-decoded heights. [Query contract](docs/SCENE-QUERIES.md) |
 | `OgreQueryType` | [Factory type bits and registry order](docs/SCENE-QUERIES.md#factory-type-bits-and-ordering) for spatial queries. |
 | `findOgreZoneForPoint(scene, point)` | Find the smallest [PCZ enclosure](docs/SCENE-MANAGERS.md#enclosures-and-sky-selection) around a world point. |
+| `getOgreBatchInstance(manager, index = 0)` | Get a live OGRE 1.7 batch controller by creation index. Returns undefined for grid managers and absent copies. |
 | `getOgreZoneMembership(scene, owner)` | Read the last tracked home and visitor zones without advancing motion. |
 | `getOgreQueryBounds(root)` | Obtain owned movable bound records, including source camera/light origins, billboard defaults, imported base Mesh bounds and [explicit geometry regions](docs/SCENE-QUERIES.md#explicit-geometry-regions). |
 | `updateOgreTransparency(root, camera)` | Refresh transparent-object ordering from XML submesh extremes (nearest transformed point) and source-default squared camera distance before rendering an externally nested graph; imported scenes rendered directly do this automatically. `camera.userData.ogreSortMode = 'depth'` selects OGRE's squared view-axis alternative. [Secondary views](docs/MESH-XML-INVENTORY.md#transparent-extrema-and-secondary-views) restore the enclosing draw order. |
@@ -177,6 +178,7 @@ See [source-aware mesh playback and limits](docs/SKELETON-BLENDING.md#source-awa
 | `spatialDeclarationMode` | `'validate'` by default. `'ogremax'` preserves ignored OgreMax spatial data with warnings. DotScene octree XML uses a [separate binary adapter](docs/ADAPTERS.md#dotscene-octree-binary). |
 | `sceneDialect` | `'ogremax'` (default) or `'dotscene'` source semantics for animation defaults, rotation decoding, repeated fields and billboard dimensions/rectangles; see [animations](docs/ANIMATIONS.md) and [billboard field rules](docs/BILLBOARDS.md). |
 | `movablePositionMode` | `'scaled'` (default) includes the parent scale in camera and light offsets. Select `'ogre1.8'` for [OGRE 1.7/1.8 placement](docs/SCENE-FRAMES.md#camera-and-light-offsets) and [camera tracking](docs/CAMERAS.md#tracking-and-coordinate-conversion), including directional shadow ties. |
+| `instanceBatchMode` | `'grid'` (default) retains spatial cells. Use `'ogre1.7'` for one full initial batch and independent additional copies. [Example](docs/SCENE-QUERIES.md#ogre-17-batch-instances) |
 | `modelRootMode` | `'flat'` (default) binds model root motion to the scene host. Use `'ogremax'` for independent model motion, aiming and cube captures. [Model ownership](docs/MODEL-NAMES.md#scene-model-transform-ownership) |
 | `sceneBooleanMode` | `'canonical'` (default) accepts true and false. Set `'ogremax'` for 1, 0, yes, no and empty attribute defaults in OgreMax scene and model settings. [Boolean handling](docs/XML-COVERAGE.md#scene-and-model-booleans) |
 | `ogreMaxVersion` | Exporter version for OgreMax XML without a declared version. Empty uses legacy compatibility defaults. Referenced models can inherit their source document's version. [Versioned flags and ordering](docs/FLAGS.md#versioned-movable-masks) |

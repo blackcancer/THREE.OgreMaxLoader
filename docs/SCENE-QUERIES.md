@@ -25,7 +25,7 @@ const bounds = getOgreQueryBounds(scene);
 
 ## Explicit geometry regions
 
-For a resolved XML `staticGeometry` or `instancedGeometry`, a scene query
+In default grid mode, for a resolved XML `staticGeometry` or `instancedGeometry`, a scene query
 returns one entity per occupied rendering cell. Use the live object reference
 as the identity within one load. Its parent is the named manager. The signed
 cell key is unique within that manager.
@@ -61,7 +61,7 @@ builds the manager before adding extra batches. In the
 [OGRE 1.7.4 sources](https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz),
 `StaticGeometry::Region::assign` centres bounds on the cell. The instanced
 builder calls `getInstancedGeometryInstance()` for the whole initial batch.
-The Three.js implementation keeps the existing XML grid for both kinds and
+The default Three.js mode keeps the existing XML grid for both kinds and
 groups repeated `batchCount` placements by cell. Consequently the result
 count and sphere origin can differ from OGRE 1.7.4 instanced batches.
 
@@ -70,6 +70,57 @@ PCZ scenes. Each of Chromium and Firefox passed 744 checks per WebGL version
 for main and XML texture views, including opposite zone selections, movement,
 native instance matrix edits, LODs, separate and shared draws. These checks
 are temporary and still require permanent regression fixtures.
+
+## OGRE 1.7 batch instances
+
+For the alternate partition described in the sources above, set the mode
+before loading. For example, with `<instancedGeometry name="trees" batchCount="2">`,
+the manager has three complete copies when at least one surface resolves.
+
+```js
+import { OgreMaxLoader, getOgreBatchInstance } from './OgreMaxLoader.js';
+
+const loader = new OgreMaxLoader();
+loader.instanceBatchMode = 'ogre1.7';
+const scene = await loader.load('forest.scene');
+const trees = scene.getObjectByName('trees');
+const initial = getOgreBatchInstance(trees);
+const east = getOgreBatchInstance(trees, 1);
+const west = getOgreBatchInstance(trees, 2);
+east.position.x = 100;
+west.position.x = -100;
+initial.visible = false;
+```
+
+The loader reads and validates origin and dimensions in both modes. In
+`ogre1.7` mode it groups all members before copying, even when they span
+multiple cells or extend beyond the grid. The batch sphere uses the local
+origin. Every member must agree on one mesh LOD strategy. A copy uses
+the same XML member placements and animation as the first batch. Move or
+hide a controller to affect that copy alone. Copies initially overlap.
+Each native mesh shares its base geometry across copies. Mutable instance
+buffers, mixed geometry rebuilds, detail selection and visibility stay local.
+The object count grows with the number of copies, levels and members. Use
+grid mode when a large number of identical placements needs one native draw.
+
+Each controller is named `managerName:index`. Its numeric
+`userData.ogreBatchInstance` and decimal string `userData.ogreBatchRegion`
+refer to the same creation index. Lookup uses the manager identity and index
+even after renaming or child reordering. Empty managers return no controllers.
+Indices outside 0–65535 throw E_RANGE. Lookup after unload throws E_RUNTIME.
+The configuration is captured before I/O. Static geometry and synthetic
+entity batches keep their current behavior. A scene query includes hidden
+batches, with one result per attached copy. The query object is the controller.
+
+Development verification passed 7,981 CPU checks for both strictness settings,
+generic, octree and PCZ scenes, masks, motion, disposal and invalid input.
+Another 5,412 checks covered the two loading paths, native and mixed shapes,
+independent matrices, double unload and exactly-once retirement of observed
+draws and geometry. Chromium and Firefox each passed 1,494 checks per WebGL version,
+including opposite PCZ views for screen and render texture, independent
+visibility, shared buffers, singular scales and changing mesh LOD. The LOD
+fixture uses different indexed triangles to distinguish levels at the camera
+centre. These checks still require permanent regression fixtures.
 
 ## Query contract
 

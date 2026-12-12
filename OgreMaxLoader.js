@@ -1,7 +1,7 @@
 /**
  * @fileoverview Ogre XML conversion and asynchronous dependency loading for Three.js.
  * @author Blackcancer <init-sys-rev@hotmail.com>
- * @version 2.0.0-alpha.3
+ * @version 2.0.0-alpha.4
  * @license CC-BY-3.0
  * @see ./LICENSE for the project licence and third-party notices.
  * @module OgreMaxLoader
@@ -18,6 +18,7 @@ export { applyOgreAttenuation } from './src/light-attenuation.js';
 export { applyOgreRectLighting } from './src/rect-light.js';
 export { applyOgreNativeSpotLighting } from './src/native-spot.js';
 export { bindOgreCustomParameters } from './src/custom-parameters.js';
+export { getOgreBatchInstance } from './src/batch-bounds.js';
 export { OgreQueryType, queryOgreScene, getOgreQueryBounds, getOgreZoneMembership, findOgreZoneForPoint } from './src/scene-queries.js';
 import { markModelChild } from './src/object-names.js';
 export { getOgreMovablePlane, getOgreShadowOptimalPlane } from './src/scene-planes.js';
@@ -553,6 +554,22 @@ export class OgreMaxLoader extends THREE.Loader {
    * @see https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1964
    */
   modelRootMode = 'flat';
+
+  /**
+   * Select the partition of explicit instancedGeometry managers. The default
+   * grid keeps the loader's signed spatial cells and native duplicate matrices.
+   * In ogre1.7 mode the entire manager forms one batch at its local origin.
+   * Each additional XML batchCount copy has its own visibility, transform,
+   * query identity and LOD selection. Use getOgreBatchInstance(manager, index)
+   * to address the initial batch (0) or a copy. Source member placements and
+   * animation stay shared. Static managers and entity attributes are unchanged.
+   * The setting is captured before resource I/O. Invalid modes throw E_FORMAT.
+   * @type {'grid'|'ogre1.7'}
+   * @default 'grid'
+   * @see https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1111-L1164
+   * @see https://archive.debian.org/debian/pool/main/o/ogre/ogre_1.7.4+dfsg1.orig.tar.xz
+   */
+  instanceBatchMode = 'grid';
   /**
    * Select the parent transform applied to XML camera and light positions.
    * The default scales local offsets by the derived parent scale. For OGRE

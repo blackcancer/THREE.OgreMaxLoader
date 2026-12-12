@@ -9,6 +9,22 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.4] – 2026-12-12
+
+Private development checkpoint. The stable release gates remain open.
+
+### Added
+
+- Select `instanceBatchMode = 'ogre1.7'` for one complete initial batch and
+  independent XML `batchCount` copies. Access live controllers with
+  [getOgreBatchInstance](docs/SCENE-QUERIES.md#ogre-17-batch-instances).
+  Each copy owns its transform, visibility, LOD and query identity.
+
+### Fixed
+
+- Preserve manager-local placements under collapsed ancestor scales and
+  large world translations. Reuse native mesh buffers across batch copies.
+
 - Return one query owner per explicit static or instanced rendering cell.
   Use the XML manager mask and full-detail bounds across LODs, PCZ and BSP
   views and stencil selection. Applications selecting temporary entities

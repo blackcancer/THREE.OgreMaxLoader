@@ -1,4 +1,4 @@
-import { bindBatchCell } from './batch-bounds.js';
+import { batchFrame, bindBatchCell } from './batch-bounds.js';
 import * as THREE from 'three';
 import { attr, bool, check } from './xml.js';
 import { renderFlags, renderQueue } from './render-flags.js';
@@ -64,20 +64,26 @@ function regionCoordinate(min, max, origin, size) {
  * @param {Element} node - staticGeometry or instancedGeometry definition.
  * @param {THREE.Group} root - Resolved group.
  * @param {object} context - Resource transaction.
+ * @param {number} [batchIndex] - Internal OGRE 1.7 level bucket. Presence
+ * suppresses further replication and spatial subdivision for that stage.
+ * @param {WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>} [snapshots] -
+ * Per-manager immutable base mesh snapshots shared by repeated native instances.
  * @returns {function():void|null} Live explicit-instance updater for native placements and merged draws.
  * @throws {OgreMaxError} For invalid region dimensions, out-of-grid geometry or excessive instance counts.
  */
-export function buildBatch(node, root, context) {
+export function buildBatch(node, root, context, batchIndex, snapshots) {
   const instanced = node.nodeName === 'instancedGeometry';
   const explicitManager = root.userData.ogre?.tag !== 'entity';
-  const { count, dimensions, origin } = readBatchRegionValues(node);
+  const { count: total, dimensions, origin } = readBatchRegionValues(node);
+  const count = batchIndex === undefined ? total : 1;
   // Explicit OgreMax managers own the shadow flag. Synthetic groups made from
   // entity/@static or @instanced keep each entity's independent shadow setting.
   let updateInstances = null;
   if (explicitManager) {
     root.castShadow = bool(node, 'castShadows', true, context);
     root.renderOrder = renderQueue(node, 50 * 65536, context);
-    const lod = buildBatchLODs(node, root, context, buildBatch, regionCoordinate);
+    const copies = instanced && context.configuration?.instanceBatchMode === 'ogre1.7' ? total : undefined;
+    const lod = batchIndex === undefined && buildBatchLODs(node, root, context, buildBatch, regionCoordinate, copies);
     if (lod) return lod.update;
   }
   // The OgreMax reader calls setRegionDimensions/setBatchInstanceDimensions
@@ -125,26 +131,33 @@ export function buildBatch(node, root, context) {
       original.visible = false;
       continue;
     }
-    const geometry = original.geometry.clone();
-    check(geometry?.isBufferGeometry && geometry !== original.geometry, 'Batch snapshot clone must be independent', 'E_RUNTIME');
-    if (context.own) context.own(geometry); else context.allocated?.add(geometry);
-    try {
-      bakeDrawableDirections(original, geometry);
-      if (original.isSkinnedMesh || original.morphTargetInfluences?.length) {
-        const position = geometry.attributes.position, vertex = new THREE.Vector3();
-        const evaluate = original.getVertexPosition ?? THREE.Mesh.prototype.getVertexPosition;
-        for (let i = 0; i < position.count; i++) { evaluate.call(original, i, vertex); position.setXYZ(i, vertex.x, vertex.y, vertex.z); }
-        geometry.deleteAttribute('skinIndex'); geometry.deleteAttribute('skinWeight');
-      }
-      geometry.morphAttributes = {};
-      if (!instanced || !original.isMesh) applyStaticTransform(geometry, transform);
-    }
-    catch (error) {
+    // Geometry with a baked primitive transform stays local. Native mesh
+    // instances store placement on the draw and can reuse the same buffers.
+    const cache = original.isMesh ? snapshots : undefined;
+    let geometry = cache?.get(original.geometry);
+    if (!geometry) {
+      geometry = original.geometry.clone();
+      check(geometry?.isBufferGeometry && geometry !== original.geometry, 'Batch snapshot clone must be independent', 'E_RUNTIME');
+      if (context.own) context.own(geometry); else context.allocated?.add(geometry);
       try {
-        if (context.release) context.release(geometry);
-        else { context.allocated?.delete(geometry); geometry.dispose(); }
-      } catch { /* Preserve snapshot/transform failure. */ }
-      throw error;
+        bakeDrawableDirections(original, geometry);
+        if (original.isSkinnedMesh || original.morphTargetInfluences?.length) {
+          const position = geometry.attributes.position, vertex = new THREE.Vector3();
+          const evaluate = original.getVertexPosition ?? THREE.Mesh.prototype.getVertexPosition;
+          for (let i = 0; i < position.count; i++) { evaluate.call(original, i, vertex); position.setXYZ(i, vertex.x, vertex.y, vertex.z); }
+          geometry.deleteAttribute('skinIndex'); geometry.deleteAttribute('skinWeight');
+        }
+        geometry.morphAttributes = {};
+        if (!instanced || !original.isMesh) applyStaticTransform(geometry, transform);
+      }
+      catch (error) {
+        try {
+          if (context.release) context.release(geometry);
+          else { context.allocated?.delete(geometry); geometry.dispose(); }
+        } catch { /* Preserve snapshot/transform failure. */ }
+        throw error;
+      }
+      cache?.set(original.geometry, geometry);
     }
     let replacement;
     if (instanced && original.isMesh) {
@@ -172,21 +185,20 @@ export function buildBatch(node, root, context) {
   });
   if (explicitManager) {
     root.updateWorldMatrix(true, true);
-    const inverse = root.matrixWorld.clone().invert();
     const regions = new Map();
     const vertex = new THREE.Vector3(), instance = new THREE.Matrix4();
     for (const object of generated) {
       const positions = object.geometry.attributes.position;
       check(positions?.count > 0, 'Batch member has no positions');
-      const local = inverse.clone().multiply(object.matrixWorld);
+      const local = batchFrame(root, object);
       if (object.isInstancedMesh) { object.getMatrixAt(0, instance); local.multiply(instance); }
       const bounds = new THREE.Box3().makeEmpty();
       for (let i = 0; i < positions.count; i++) bounds.expandByPoint(vertex.fromBufferAttribute(positions, i).applyMatrix4(local));
-      const cell = ['x', 'y', 'z'].map(axis => regionCoordinate(bounds.min[axis], bounds.max[axis], origin[axis], dimensions[axis]));
-      const key = cell.join(':');
+      const cell = batchIndex === undefined && ['x', 'y', 'z'].map(axis => regionCoordinate(bounds.min[axis], bounds.max[axis], origin[axis], dimensions[axis]));
+      const key = cell ? cell.join(':') : String(batchIndex);
       let region = regions.get(key);
       if (!region) {
-        const centre = new THREE.Vector3(...cell.map((index, axis) => origin.getComponent(axis) + (index + 0.5) * dimensions.getComponent(axis)));
+        const centre = !cell ? new THREE.Vector3() : new THREE.Vector3(...cell.map((index, axis) => origin.getComponent(axis) + (index + 0.5) * dimensions.getComponent(axis)));
         region = { centre, sources: [], draws: [], bounds: new THREE.Box3().makeEmpty() };
         regions.set(key, region);
       }

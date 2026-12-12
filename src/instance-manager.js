@@ -1,3 +1,4 @@
+import { batchFrame } from './batch-bounds.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { check } from './xml.js';
@@ -257,7 +258,6 @@ function mixedGeometryBucket(root, regionKey, members, context, ordinal) {
    * @throws {*} Invalid sources or clone/transform/merge/temporary-cleanup failure.
    */
   function prepare(baseRadius) {
-    const inverse = root.matrixWorld.clone().invert();
     const signature = [], parts = [], names = [];
     for (const source of members) {
       validateInstanceSource(source);
@@ -273,7 +273,8 @@ function mixedGeometryBucket(root, regionKey, members, context, ordinal) {
         signature.push(name, attribute, attribute.array, attribute.version, attribute.count, attribute.itemSize, attribute.normalized, attribute.gpuType, attribute.usage);
       }
       if (!active) continue;
-      const parentTransform = new THREE.Matrix4().multiplyMatrices(inverse, source.matrixWorld);
+      const parentTransform = batchFrame(root, source);
+      if (!parentTransform) continue;
       for (let i = 0; i < source.count; i++) {
         const local = new THREE.Matrix4();
         source.getMatrixAt(i, local);
@@ -428,7 +429,6 @@ export function mergeExplicitInstanceRegion(root, regionKey, context) {
     const plans = [], nativePlans = [];
     try {
       root.updateWorldMatrix(true, true);
-      const inverse = root.matrixWorld.clone().invert();
       const region = root.userData.ogreBatchRegions[regionKey];
       let radius = baseRadius;
       const centre = new THREE.Vector3().fromArray(region.centre);
@@ -436,7 +436,8 @@ export function mergeExplicitInstanceRegion(root, regionKey, context) {
       for (const source of independent) {
         check(Number.isSafeInteger(source.count) && source.count >= 0 && source.count <= source.instanceMatrix.count,
           'Invalid live instance count/capacity', 'E_RUNTIME');
-        const frame = inverse.clone().multiply(source.matrixWorld);
+        const frame = batchFrame(root, source);
+        if (!frame) continue;
         validateInstanceMatrix(frame);
         const point = new THREE.Vector3(), local = new THREE.Matrix4();
         const position = source.geometry.getAttribute('position');
@@ -469,7 +470,8 @@ export function mergeExplicitInstanceRegion(root, regionKey, context) {
             if (!parent.visible) active = false;
           }
           if (!active) continue;
-          const parentTransform = new THREE.Matrix4().multiplyMatrices(inverse, source.matrixWorld);
+          const parentTransform = batchFrame(root, source);
+          if (!parentTransform) continue;
           for (let i = 0; i < source.count; i++) {
             const local = new THREE.Matrix4();
             source.getMatrixAt(i, local);

@@ -8,7 +8,7 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
-- Geometry region bounds reference OGRE 1.7.4 StaticGeometry and
+- Geometry region bounds and batch replication reference OGRE 1.7.4 StaticGeometry and
   InstancedGeometry (OGRE Team, MIT). The Three.js query and visibility
   implementations are original project code. See docs/SCENE-QUERIES.md.
 - Mesh radius and camera-dependent detail selection follow OGRE's XML
