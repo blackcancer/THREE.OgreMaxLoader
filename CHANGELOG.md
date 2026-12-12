@@ -9,6 +9,12 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+## [2.0.0-alpha.9] – 2026-12-12
+
+Private development build.
+
+- Add opt-in OgreMax perspective mirror clipping for XML render textures,
+  projected samplers, shadow cascades and infinite stencil views.
 - Support OGRE per-light shadow texture budgets, partial PSSM atlases
   and independent assignments in XML render-texture views.
 - Expose completed PSSM matrices, tile viewports and receiver intervals

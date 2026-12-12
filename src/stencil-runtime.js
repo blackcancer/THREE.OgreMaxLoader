@@ -1,3 +1,4 @@
+import { ordinaryLens, resliceMirror } from './oblique-projection.js';
 import { check } from './xml.js';
 import { registerSceneRenderer } from './scene-renderer.js';
 import { renderOgreStencilAdditiveScene, renderOgreStencilAdditiveViewport, renderOgreStencilModulativeScene } from './stencil-scene.js';
@@ -22,7 +23,8 @@ import { setOgreInfinitePerspectiveDepth } from './camera.js';
 function withInfiniteStencilFar(renderer, camera, draw) {
   if (!camera.isPerspectiveCamera || camera.isArrayCamera) return draw();
   const projection = camera.projectionMatrix, inverse = camera.projectionMatrixInverse;
-  const e = projection.elements;
+  const lens = ordinaryLens(camera);
+  const e = lens.elements;
   if (e[2] !== 0 || e[6] !== 0 || e[3] !== 0 || e[7] !== 0 || e[11] !== -1 || e[15] !== 0) return draw();
   check(Number.isFinite(Math.fround(2 * camera.near)) && Math.fround(camera.near) > 0,
     'Infinite stencil perspective projection needs a positive finite near distance', 'E_RANGE');
@@ -30,7 +32,13 @@ function withInfiniteStencilFar(renderer, camera, draw) {
   try {
     // r160 computes its shader coefficient from far. Infinity would upload zero.
     camera.far = renderer.capabilities?.logarithmicDepthBuffer ? 2 ** 128 : Infinity;
+    projection.copy(lens);
     setOgreInfinitePerspectiveDepth(camera);
+    const depth = resliceMirror(camera, projection);
+    if (depth) {
+      projection.copy(depth.projection);
+      inverse.copy(projection).invert();
+    }
     return draw();
   } finally {
     camera.far = far;

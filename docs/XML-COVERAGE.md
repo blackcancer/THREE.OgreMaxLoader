@@ -1,7 +1,7 @@
 # Consolidated XML development pass — 2026-12-12
 
 This is the current cross-family inventory, not a release certificate. The
-package remains private at `2.0.0-alpha.8`. Historical qualification notes linked
+package remains private at `2.0.0-alpha.9`. Historical qualification notes linked
 below describe individual evidence scopes; their older “missing” rows must not
 be read as a second current backlog. Existing tests pass 707/707 with source-based
 fixture and expectation updates. New regression coverage remains deferred during
@@ -558,6 +558,10 @@ texture shadows. [Application cleanup](RESOURCE-LIFECYCLE.md#restored-webgl-cont
 covers borrowed resources separately.
 
 ## Remaining V2 blockers
+
+[Perspective mirror depth](RENDER-TEXTURES.md#mirror-depth) is available
+through a load-time option. The default retains Three.js world clipping.
+Permanent regression coverage for oblique depth remains open.
 
 [Live plane equations](PLANES.md#live-reflection-and-shadow-equations)
 have development evidence for scene placement, source distance conversion,

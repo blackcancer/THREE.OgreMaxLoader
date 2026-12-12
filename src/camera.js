@@ -1,3 +1,4 @@
+import { ordinaryLens } from './oblique-projection.js';
 import { worldUpdate } from './world-update.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
@@ -191,7 +192,7 @@ export function setOgreInfinitePerspectiveDepth(camera) {
  * @internal
  */
 function hasInfinitePerspectiveDepth(camera) {
-  const e = camera.projectionMatrix.elements;
+  const e = ordinaryLens(camera).elements;
   return Boolean(camera.isPerspectiveCamera && e[2] === 0 && e[6] === 0 && e[11] === -1 && e[15] === 0
     && (e[10] === infiniteFarAdjust - 1 && e[14] === camera.near * (infiniteFarAdjust - 2)
       || e[10] === -1 && e[14] < 0));

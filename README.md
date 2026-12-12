@@ -1,6 +1,6 @@
 # OgreMax XML Loader for Three.js
 
-**2.0.0-alpha.8** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
+**2.0.0-alpha.9** is a development build of the OGRE/OgreMax XML loader. It converts static and skinned
 meshes, skeleton and vertex animations, and common scene elements to Three.js
 objects. **Complete OgreMax format coverage is not yet achieved.** See the
 [compatibility matrix](docs/COMPATIBILITY.md) for implemented behavior, known gaps,
@@ -256,6 +256,10 @@ with different point or linear filters and address modes.
 Program adapters can map XML texture units to individual uniforms or to
 array entries such as `uniform:views[0]`. Managed frames check the actual
 linked sampler type before upload. See [sampler bindings](docs/RENDER-TEXTURES.md#indexed-program-samplers).
+
+Set [`loader.renderTextureClipping = 'ogremax'`](docs/RENDER-TEXTURES.md#mirror-depth)
+before loading a scene to clip perspective reflections through the projection
+matrix, including shaders that omit Three.js clipping chunks.
 
 Set [`loader.renderTextureVisibility`](docs/RENDER-TEXTURES.md#source-visibility-policies)
 to `ogremax2008` or `ogremax2011` for the readers' persistent visibility

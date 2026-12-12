@@ -7,6 +7,7 @@ import { ogreMaxVersionPattern } from './render-flags.js';
  * @typedef {object} OgreLoaderConfiguration
  * @property {'auto'|'native'|'adapter'} resourceMode External-resource selection.
  * @property {object} sourceRenderSystem Reduced OGRE window and texture capabilities.
+ * @property {'world'|'ogremax'} renderTextureClipping Mirror depth policy.
  * @property {'scoped'|'ogremax2008'|'ogremax2011'} renderTextureVisibility Source visibility lifecycle.
  * @property {Function|null} renderTextureCamera Synchronous per-target view selection.
  * @property {'native'|'convert'} renderTextureFormatPolicy XML pixel replacement.
@@ -62,6 +63,8 @@ import { ogreMaxVersionPattern } from './render-flags.js';
  */
 export function snapshotLoaderConfiguration(loader) {
   const sourceRenderSystem = snapshotSourceRenderSystem(loader.sourceRenderSystem);
+  const renderTextureClipping = loader.renderTextureClipping ?? 'world';
+  check(['world', 'ogremax'].includes(renderTextureClipping), 'Invalid renderTextureClipping', 'E_FORMAT');
   const renderTextureVisibility = loader.renderTextureVisibility ?? 'scoped';
   check(['scoped', 'ogremax2008', 'ogremax2011'].includes(renderTextureVisibility), 'Invalid renderTextureVisibility', 'E_FORMAT');
   const renderTextureCamera = loader.renderTextureCamera ?? null;
@@ -132,7 +135,7 @@ export function snapshotLoaderConfiguration(loader) {
     check(typeof owner === 'string' && owner.length > 0 && typeof companion === 'string' && companion.length > 0,
       'User data source and file must be nonempty strings', 'E_RUNTIME');
   }
-  return Object.freeze({ ...snapshotExportDirectories(loader), sourceRenderSystem, resourceMode, renderTextureFormatPolicy, renderTextureVisibility, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, billboardMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
+  return Object.freeze({ ...snapshotExportDirectories(loader), sourceRenderSystem, resourceMode, renderTextureFormatPolicy, renderTextureVisibility, renderTextureClipping, renderTextureCamera, strict, convertCoordinates, sceneDialect, meshSchema, xmlValidation, sceneBooleanMode, spatialDeclarationMode, movablePositionMode, billboardMode, instanceBatchMode, modelRootMode, ogreMaxVersion, lightingMode, materialProfile,
     path, texturePath, manager: loader.manager, textureLoader: loader.textureLoader, crossOrigin: loader.crossOrigin,
     withCredentials: loader.withCredentials, requestHeader: Object.freeze({ ...headers }),
     adapters: Object.freeze(adapterRecord), stencilFactories: Object.freeze(resourceMode === 'native' ? Object.create(null) : stencilRecord),

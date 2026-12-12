@@ -1,3 +1,4 @@
+import { ordinaryLens, resliceMirror, installMirrorDepth } from './oblique-projection.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
 import { ogreCameraClipScale, cloneViewCamera } from './camera.js';
@@ -66,7 +67,7 @@ export function pssmViewSlice(view, policy, index, unitsPerMeter) {
   preserveReflectionView(view, camera);
   camera.parent = view.parent;
   camera.near = near; camera.far = far;
-  camera.projectionMatrix.copy(view.projectionMatrix);
+  camera.projectionMatrix.copy(ordinaryLens(view));
   const e = camera.projectionMatrix.elements;
   if (camera.isPerspectiveCamera) {
     e[10] = -(far + near) / (far - near); e[14] = -2 * far * near / (far - near);
@@ -74,6 +75,7 @@ export function pssmViewSlice(view, policy, index, unitsPerMeter) {
     e[10] = -2 / (far - near); e[14] = -(far + near) / (far - near);
   }
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  installMirrorDepth(camera, resliceMirror(view, camera.projectionMatrix, true));
   camera.updateWorldMatrix(true, false);
   check(camera.projectionMatrix.elements.every(Number.isFinite), 'PSSM projection overflow', 'E_RANGE');
   return { camera, near: a / divisor, far: b / divisor };

@@ -130,6 +130,7 @@ function lastChild(parent, name) { return children(parent, name).at(-1); }
  * @property {boolean} hideReference Whether direct reference peers are hidden temporarily.
  * @property {THREE.Object3D} [captureOwner] Direct model movable identifying the
  * implicit attachment node for cube visibility. Position uses the physical host.
+ * @property {string} clippingMode Mirror depth policy.
  * @property {string} visibilityMode Scoped restoration or versioned source setters.
  * @property {boolean} entityOwnerNames Whether the versioned source reader
  * resolves cube and visibility names by entity and uses the entity's owner.
@@ -163,6 +164,7 @@ export function readRenderTextureValues(node, context) {
   const shadowBlocks = children(environment, 'shadows');
   const shadowBlock = context.sceneDialect === 'dotscene' ? shadowBlocks[0] : shadowBlocks.at(-1);
   const stencil = shadowTechnique(shadowBlock).startsWith('stencil');
+  const clippingMode = context.sceneDialect === 'dotscene' ? 'world' : context.configuration?.renderTextureClipping ?? 'world';
   const visibilityMode = context.sceneDialect === 'dotscene' ? 'scoped' : context.configuration?.renderTextureVisibility ?? 'scoped';
   const entityOwnerNames = usesOgreMaxVersion({ sceneDialect: context.sceneDialect,
     ogreMaxVersion: attr(node, 'ogreMaxVersion') || context.ogreMaxVersion || context.configuration?.ogreMaxVersion }, 6, 3);
@@ -207,7 +209,7 @@ export function readRenderTextureValues(node, context) {
       else if (part.nodeName === 'exclusiveObjects') exclusive = children(part, 'exclusiveObject').map(item => required(item, 'name'));
     }
     return { source, name, width, height, depth, allocation, textureBackend, kind, ...storage, formatPolicy, isDepth, convertedDepth, stencil, background, alpha, planeCoefficients: plane, materials, hiddenNames: hidden, exclusiveNames: exclusive,
-      cameraName: attr(source, 'camera'), referenceName: attr(source, 'renderObjectName'), scheme: attr(source, 'scheme'), entityOwnerNames, visibilityMode,
+      cameraName: attr(source, 'camera'), referenceName: attr(source, 'renderObjectName'), scheme: attr(source, 'scheme'), entityOwnerNames, visibilityMode, clippingMode,
       autoUpdate: bool(source, 'autoUpdate', true, context), clear: bool(source, 'clearEveryFrame', true, context), hideReference: bool(source, 'hideRenderObject', true, context) };
   });
 }
@@ -791,10 +793,10 @@ export class RenderTextures {
           ? movableWorldPlane(entry.reference, this.unitScale)
           : scenePlane(entry.plane, this.sourceFrame);
         const reflected = entry.reflectionSource === source ? entry.reflectionCamera : cloneViewCamera(source);
-        camera = reflectedCamera(source, plane, reflected, entry.projection);
+        camera = reflectedCamera(source, plane, reflected, entry.projection, entry.clippingMode);
         entry.reflectionSource = source;
         entry.reflectionCamera = reflected;
-        renderer.clippingPlanes = [...previous.clipping, plane.clone().normalize()];
+        if (entry.clippingMode !== 'ogremax') renderer.clippingPlanes = [...previous.clipping, plane.clone().normalize()];
       }
       const draw = (camera, face) => {
         const capture = slices?.capture(entry.target, face);
@@ -902,8 +904,8 @@ export class RenderTextures {
 
 /**
  * Reflect a source camera in a world-space plane without modifying the source.
- * A world clipping plane supplied to the renderer removes geometry behind the mirror.
- * The projective matrix maps world positions into the unchanged camera projection.
+ * The projective matrix follows the depth policy of the reflected camera.
+ * World mode relies on the capture renderer for material clipping.
  * Raw view and source eye are prepared before target mutation. Camera world
  * translation carries OGRE's eye for shaders; its inverse-view field separately
  * retains the non-rigid view. This does not by itself invert renderer face winding.
@@ -911,13 +913,16 @@ export class RenderTextures {
  * @param {THREE.Plane} plane - Raw finite world plane; magnitude is retained.
  * @param {THREE.Camera} target - Owned detached childless reflected camera clone.
  * @param {THREE.Matrix4} projection - Reusable world-to-texture matrix.
+ * @param {'world'|'ogremax'} [clippingMode='world'] - Enable OGRE perspective mirror depth.
+ * @throws {OgreMaxError} E_RANGE for degenerate oblique clipping.
  * @returns {THREE.Camera} Reflected camera.
  * @throws {OgreMaxError} E_FORMAT for invalid/singular/overflow plane or view,
  * or a target that is not an owned detached childless camera.
  */
-export function reflectedCamera(source, plane, target, projection) {
+export function reflectedCamera(source, plane, target, projection, clippingMode = 'world') {
   source.updateWorldMatrix(true, false);
-  const prepared = prepareOgreReflection(source.matrixWorldInverse, source.projectionMatrix, plane);
+  const prepared = prepareOgreReflection(source.matrixWorldInverse, source.projectionMatrix, plane,
+    clippingMode === 'ogremax' && source.isPerspectiveCamera);
   applyOgreReflectionCamera(source, target, prepared);
   projection.copy(prepared.textureProjection);
   return target;

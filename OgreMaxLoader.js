@@ -1,7 +1,7 @@
 /**
  * @fileoverview Ogre XML conversion and asynchronous dependency loading for Three.js.
  * @author Blackcancer <init-sys-rev@hotmail.com>
- * @version 2.0.0-alpha.8
+ * @version 2.0.0-alpha.9
  * @license CC-BY-3.0
  * @see ./LICENSE for the project licence and third-party notices.
  * @module OgreMaxLoader
@@ -446,6 +446,17 @@ export class OgreMaxLoader extends THREE.Loader {
    * @see https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L769-L823
    */
   renderTextureVisibility = 'scoped';
+
+  /**
+   * Mirror clipping captured at load entry. The default world policy adds
+   * a global Three.js plane for materials supporting clipping. The ogremax
+   * policy changes perspective clip depth even for custom vertex shaders
+   * using projectionMatrix. OGRE leaves orthographic depth unchanged and
+   * adds no global plane. DotScene always uses world clipping.
+   * @type {'world'|'ogremax'}
+   * @see https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreFrustum.cpp#L463-L500
+   */
+  renderTextureClipping = 'world';
 
   /**
    * Application-owned callbacks keyed by mesh, skeleton, material, terrain, particleSystem,

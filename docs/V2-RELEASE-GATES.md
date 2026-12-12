@@ -1,5 +1,22 @@
 # V2.0.0 release gates
 
+## Mirror depth and shadow fitting
+
+On 2026-12-12 temporary Node probes passed 2,702 assertions covering
+off-centre lenses, raw nonunit planes, projection inverses, cascade corners,
+camera reuse, invalid policy and singular eye placement. Chromium and Firefox
+passed 384 WebGL1/2 checks across both policies, axial and tilted mirrors,
+perspective and orthographic cameras, moving surfaces, depth pixels and
+restoration. A custom shader sampled fragment depth without clipping chunks.
+
+A separate WebGL2 scene passed 144 checks across those browsers for repeatable
+nonblack captures, GL status and restored views in PSSM and both stencil
+techniques. The receiver had casting disabled and the stencil shadow colour
+was explicit. This exercise found an empty cascade whose far boundary
+coincided with the mirror. The fitting guard retains that slot. Exact shadow
+silhouettes, logarithmic fragment depth and permanent regressions remain
+open for this option. See [mirror depth](RENDER-TEXTURES.md#mirror-depth).
+
 ## PSSM allocation and sampler layout
 
 On 2026-12-12 temporary Node probes passed 51,224 checks of the allocation
@@ -415,7 +432,7 @@ source90*65536. No new formal tests or exclusions; full format/shader/device/clo
 qualification and final coverage remain open. See
 [sky qualification](ENVIRONMENT.md#integrated-sky-families-and-source-queues-development-2026-10-07).
 
-The private package is at **2.0.0-alpha.8**. The stable release gates remain open.
+The private package is at **2.0.0-alpha.9**. The stable release gates remain open.
 This document records blockers, not permission to reduce the requested scope.
 No format-completeness percentage is currently justified.
 

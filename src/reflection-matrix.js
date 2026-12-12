@@ -3,6 +3,8 @@ import { check } from './xml.js';
 import { ogreDirectionRotation } from './direction-rotation.js';
 import { syncViewLOD, OgrePerspectiveCamera, OgreOrthographicCamera, ogreCameraWorldOrientation } from './camera.js';
 
+import { installMirrorDepth, mirrorDepth } from './oblique-projection.js';
+
 const realEyes = new WeakMap();
 
 /**
@@ -52,19 +54,21 @@ export function ogreReflectionMatrix(plane) {
  * Prepare an immutable-by-input raw OGRE reflection view for renderer integration.
  * OGRE composes source view × raw reflection; a rigid lookAt camera cannot retain
  * the resulting nonunit scale/shear. Texture projection uses the usual clip-to-UV
- * bias after the unchanged source projection. The source eye is transformed by
+ * bias after the selected depth projection. The source eye is transformed by
  * R as OGRE Camera does; it can differ from the translation of inverse(view × R).
  * Consumers must preserve this distinction for lighting, view and culling.
  * This preparation alone does not install camera hooks or flip face winding.
  * @param {THREE.Matrix4} sourceView - Updated scale-free source camera view.
  * @param {THREE.Matrix4} sourceProjection - Source perspective/orthographic projection.
  * @param {THREE.Plane} plane - Raw world-space reflection coefficients.
- * @returns {{reflection: THREE.Matrix4, view: THREE.Matrix4, world: THREE.Matrix4,
+ * @param {boolean} [oblique=false] - Replace perspective near depth with the mirror.
+ * @throws {OgreMaxError} E_RANGE for a degenerate oblique lens.
+ * @returns {{depth:(OgreMirrorDepth|undefined), reflection: THREE.Matrix4, view: THREE.Matrix4, world: THREE.Matrix4,
  * textureProjection: THREE.Matrix4, sourceEye: THREE.Vector3, clippingPlane: THREE.Plane}}
  * Independent matrices, source-derived eye and normalized clipping equation.
  * @throws {OgreMaxError} E_FORMAT for invalid matrices, singular view or GPU overflow.
  */
-export function prepareOgreReflection(sourceView, sourceProjection, plane) {
+export function prepareOgreReflection(sourceView, sourceProjection, plane, oblique = false) {
   for (const matrix of [sourceView, sourceProjection]) {
     check(matrix?.isMatrix4 && matrix.elements.every(value => Number.isFinite(value) && Number.isFinite(Math.fround(value))), 'Invalid reflection camera matrix');
   }
@@ -75,12 +79,13 @@ export function prepareOgreReflection(sourceView, sourceProjection, plane) {
   check(Number.isFinite(determinant) && determinant !== 0, 'Singular reflection view');
   const world = view.clone().invert();
   check(world.elements.every(value => Number.isFinite(Math.fround(value))), 'Reflection inverse overflows float32');
+  const depth = oblique ? mirrorDepth(sourceProjection, world, plane) : undefined;
   const textureProjection = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
-    .multiply(sourceProjection).multiply(view);
+    .multiply(depth?.projection ?? sourceProjection).multiply(view);
   check(textureProjection.elements.every(value => Number.isFinite(Math.fround(value))), 'Reflection texture projection overflows float32');
   const sourceEye = new THREE.Vector3().setFromMatrixPosition(sourceView.clone().invert()).applyMatrix4(reflection);
   check(sourceEye.toArray().every(value => Number.isFinite(Math.fround(value))), 'Reflection source eye overflows float32');
-  return { reflection, view, world, textureProjection, sourceEye, clippingPlane: plane.clone().normalize() };
+  return { depth, reflection, view, world, textureProjection, sourceEye, clippingPlane: plane.clone().normalize() };
 }
 
 /**
@@ -108,6 +113,7 @@ function updateReflectionWorld() {
  */
 export function preserveReflectionView(source, clone) {
   if (source.updateWorldMatrix !== updateReflectionWorld) return;
+  realEyes.set(clone, realEyes.get(source).clone());
   clone.updateMatrixWorld = updateReflectionWorld;
   clone.updateWorldMatrix = updateReflectionWorld;
 }
@@ -162,6 +168,7 @@ export function applyOgreReflectionCamera(source, target, prepared) {
   target.layers.mask = source.layers.mask;
   target.projectionMatrix.copy(source.projectionMatrix);
   target.projectionMatrixInverse.copy(source.projectionMatrixInverse);
+  installMirrorDepth(target, prepared.depth);
   syncViewLOD(source, target);
   target.userData.ogreQueryCameraFarZero = source.userData.ogreQueryCameraFarZero ?? null;
   return target;

@@ -236,8 +236,31 @@ including the owner position used by cube cameras.
 
 The implementation follows the [OgreMax reference reader](https://www.drivehq.com/folder/p4906403/1245180367.aspx).
 The [Three.js r160 reflector](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/objects/Reflector.js)
-was also consulted for camera/reflection integration. The loader uses world clipping
-planes and preserves the source camera rather than changing its projection in place.
+was also consulted for camera/reflection integration. Both clipping policies preserve the source camera.
+
+## Mirror depth
+
+Set `loader.renderTextureClipping = 'ogremax'` before loading the scene.
+The [OgreMax reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L1766-L1767)
+enables reflection and custom near clipping together.
+[OGRE 1.8.1 Frustum](https://github.com/OGRECave/ogre/blob/v1-8-1/OgreMain/src/OgreFrustum.cpp#L463-L500)
+changes the perspective depth row. The reflected camera and projective
+texture matrix share that row. Shaders using the supplied projection receive
+hardware clipping even without Three.js clipping chunks. Orthographic
+reflections retain ordinary depth and receive no extra material plane.
+
+The default `world` policy and DotScene add a global Three.js plane for
+both camera types. This requires materials that implement clipping.
+Application clipping planes remain in force in either mode. A shader
+replacing clip coordinates or writing fragment depth controls its own output.
+
+The mirror equation follows the raw reflected view each frame. PSSM and
+infinite stencil projections recalculate the row after adjusting their
+ordinary depth range. A cascade ending on or before the mirror retains
+its ordinary fitting volume and atlas slot because it has no visible
+receivers. A singular main mirror projection (eye on the plane or a zero
+opposite-corner divisor) raises `E_RANGE` before the camera is installed.
+Incompatible custom perspective lenses raise `E_FORMAT`.
 
 ## Frame lifecycle
 
