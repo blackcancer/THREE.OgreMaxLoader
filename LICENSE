@@ -34,6 +34,9 @@ Third-party material retains its own licence:
   scene factory contract and Three.js integration are original work.
 - Query type constants and registry ordering follow OGRE 1.7.4 SceneManager,
   Root and MovableObject (OGRE Team, MIT). The JavaScript code is original.
+- Half-float shadow storage follows the OgreMax OpenGL format selection
+  and Khronos EXT_color_buffer_half_float. The WebGL1 rounding shader
+  is original project code. See docs/SHADOWS.md.
 - Shadow texture argument ranges follow OGRE SceneManager (OGRE Team, MIT).
   Shadow publication and recovery use the Three.js r160 WebGLShadowMap
   lifecycle (Three.js authors, MIT) with original project code.

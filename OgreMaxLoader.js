@@ -335,7 +335,10 @@ export class OgreMaxLoader extends THREE.Loader {
    * 'convert' permits documented WebGL storage alternatives, including RGB565
    * for GL3+ RGB5, matching RGBA precision or BYTE_RGBA for unavailable
    * colour formats, and scalar Float32, HalfFloat or byte publication for
-   * cube/volume depth.
+   * cube/volume depth. For useDepthTexture shadows, compatible highp
+   * WebGL1 devices can store half-float depth in RGBA16F. The fallback
+   * uses Three.js packed RGBA8. getOgreShadowTexture exposes the published
+   * image. Native-only shadow depth requires a WebGL2 R16F attachment.
    * Replacement metadata and diagnostics expose the selected storage.
    * 'native' rejects these substitutions before a target clear.
    * Application materials retain the same texture binding when a renderer

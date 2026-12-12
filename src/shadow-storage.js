@@ -24,6 +24,22 @@ highp float ogreHalfShadowDepth(highp float depth) {
     highp float quantum = uintBitsToFloat(exponent - (10u << 23u));
     return roundEven(depth / quantum) * quantum;
   }
+#elif defined(GL_FRAGMENT_PRECISION_HIGH)
+  if (depth > 0.0 && depth < 1.0) {
+    // Scale exactly by powers of two. Avoid log2 rounding on either side
+    // of a binade boundary. A subnormal has the same step as 2^-14.
+    highp float normalized = max(depth, 0.00006103515625);
+    highp float scale = 1024.0;
+    if (normalized < 0.0078125) { normalized *= 256.0; scale *= 256.0; }
+    if (normalized < 0.125) { normalized *= 16.0; scale *= 16.0; }
+    if (normalized < 0.5) { normalized *= 4.0; scale *= 4.0; }
+    if (normalized < 1.0) scale *= 2.0;
+    highp float scaled = depth * scale;
+    highp float base = floor(scaled);
+    highp float tail = scaled - base;
+    if (tail > 0.5 || (tail == 0.5 && mod(base, 2.0) == 1.0)) base += 1.0;
+    return base / scale;
+  }
 #endif
   return depth;
 }
@@ -98,7 +114,9 @@ export function shadowStorageMode(node, context) {
 
 /**
  * Resolve the source GL storage through WebGL capabilities before configuration
- * changes live lights. The RGBA8 compatibility path for depth keeps native
+ * changes live lights. WebGL1 can carry the source precision in the red
+ * channel of a renderable half-float RGBA texture. Require full fragment
+ * precision for explicit ties-to-even conversion. The fallback keeps native
  * packed depth, preserving comparisons when a floating target is unavailable.
  * @param {THREE.WebGLRenderer} renderer - Destination renderer.
  * @param {'depth'|'mask'} mode - Requested semantics.
@@ -117,6 +135,15 @@ export function resolveShadowStorage(renderer, mode, policy) {
   }
   const half = webgl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
   check(half || policy === 'convert', 'FLOAT16_R shadow storage requires a WebGL2 floating colour buffer', 'E_UNSUPPORTED');
+  if (!webgl2 && renderer.capabilities.precision === 'highp' &&
+      renderer.extensions.has('OES_texture_half_float') && renderer.extensions.has('EXT_color_buffer_half_float')) {
+    const gl = renderer.getContext();
+    const precision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+    if (precision?.precision >= 23 && precision.rangeMax >= 24) {
+      return { mode, format: THREE.RGBAFormat, type: THREE.HalfFloatType,
+        sourceFormat: 'PF_FLOAT16_R', storageFormat: 'RGBA16F' };
+    }
+  }
   return half ? { mode, format: THREE.RedFormat, type: THREE.HalfFloatType,
     sourceFormat: 'PF_FLOAT16_R', storageFormat: 'R16F' } : undefined;
 }
@@ -243,6 +270,11 @@ function publish(renderer, state, record) {
           attachment(gl.FRAMEBUFFER_ATTACHMENT_GREEN_SIZE) === 0 &&
           attachment(gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === (half ? gl.FLOAT : gl.UNSIGNED_NORMALIZED),
         'Shadow publication framebuffer format differs from the requested storage', 'E_UNSUPPORTED');
+      } else if (type === THREE.HalfFloatType) {
+        const ext = renderer.extensions.get('EXT_color_buffer_half_float');
+        check(gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+          ext.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT) === gl.FLOAT,
+        'Shadow publication requires a floating colour attachment', 'E_UNSUPPORTED');
       }
       record.allocation = allocation;
     }

@@ -15,7 +15,8 @@ passed 1,008 exact comparisons with native single-map rendering.
 [PSSM projection and limits](docs/SHADOWS.md#pssm-vertex-projection-development-2026-12-11)
 [Texture shadow fitting](docs/SHADOWS.md#texture-shadows-and-mesh-detail) uses the current mesh detail and bone attachments from the first draw.
 Texture shadows publish R16F depth or R8 luminance according to `useDepthTexture`.
-When R16F is unavailable, the packed depth path also filters inclined
+[WebGL1 conversion](docs/SHADOWS.md#webgl1-half-float-shadow-depth) uses
+RGBA16F when available. The packed depth fallback also filters inclined
 receivers per texel on WebGL2 and compatible WebGL1 devices.
 [Depth filtering and device limits](docs/SHADOWS.md#packed-depth-filtering-and-device-limits)
 `getOgreShadowTexture(light, renderer)` exposes the generated map to custom

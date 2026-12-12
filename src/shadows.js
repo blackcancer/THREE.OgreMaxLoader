@@ -636,7 +636,9 @@ export function releaseShadowMaterials(root) {
  * shadowTextures child is present. The renderer publishes selected maps after
  * native caster drawing. Standard receivers use the published representation
  * and other shader programs can retrieve it with getOgreShadowTexture.
- * Packed RGBA8 depth receivers use per-texel projected depth on WebGL2
+ * Conversion on compatible WebGL1 devices stores binary16 depths in
+ * RGBA16F. Native-only mode still requires WebGL2 R16F. Scalar and
+ * packed RGBA8 depth receivers use per-texel projected depth on WebGL2
  * and on highp WebGL1 contexts with OES_standard_derivatives. Active atlases
  * must fit texture, depth renderbuffer and independent viewport axis limits.
  * selfShadow=false excludes shadow casters from receiving texture shadows,

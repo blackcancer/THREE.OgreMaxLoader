@@ -600,6 +600,10 @@ and isolated draw order for nested views and all four XML target shapes.
    have main and XML target evidence for WebGL1 with derivatives and
    WebGL2 with and without floating colour support. Devices without
    high-precision fragment derivatives retain central packed comparisons.
+   [WebGL1 half-float depth](SHADOWS.md#webgl1-half-float-shadow-depth)
+   preserves binary16 precision with RGBA16F when the required extensions
+   and fragment precision are available. The packed fallback remains active
+   on other WebGL1 devices.
    R16F PCF now bases each depth comparison on its sampled texel on the receiver
    plane, including projected point lights and PSSM. Publication and
    reception use the same binary16 conversion.

@@ -9,6 +9,11 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+- Preserve binary16 shadow depth on high-precision WebGL1 devices with
+  renderable half-float textures. Adapted receivers can check
+  [the published storage format](docs/SHADOWS.md#webgl1-half-float-shadow-depth)
+  before choosing scalar or packed depth sampling.
+
 ## [2.0.0-alpha.4] – 2026-12-12
 
 Private development checkpoint. The stable release gates remain open.

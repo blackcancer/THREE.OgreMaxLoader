@@ -239,6 +239,43 @@ failure injected while binding the second scalar output, including an
 independent retry of both maps. CPU probes accepted 128 boundary cases and
 rejected 360 malformed cases without file requests.
 
+## WebGL1 half-float shadow depth
+
+The [OgreMax OpenGL reader](https://github.com/ungod/Racing-Game/blob/628a5bb2ab3e3eee12ad4fd283351817af4b9e19/RacingGame/OgreMax/OgreMaxScene.cpp#L2378-L2400)
+requests PF_FLOAT16_R for depth. Under the default conversion policy a
+WebGL1 renderer can store the same scalar in the red channel of RGBA16F.
+This requires OES_texture_half_float, a renderable
+[EXT_color_buffer_half_float](https://developer.mozilla.org/en-US/docs/Web/API/EXT_color_buffer_half_float)
+attachment and highp fragment arithmetic with at least 23 precision bits
+and rangeMax of at least 24. Nearest sampling avoids a dependency on linear
+half-float filtering. The renderer checks completeness and floating component
+type on every new allocation. A failed publication invalidates the affected
+maps and allows a retry after the attachment is corrected.
+
+Custom receivers should request `getOgreShadowTexture(light, renderer)`
+after drawing. For `texture.userData.ogreShadowStorageFormat === 'RGBA16F'`
+sample the red component as normalized depth. The loader repeats depth in
+RGB and sets alpha to one. The native packed atlas remains available at
+`light.shadow.map.texture`. A device missing a required capability uses that
+packed map directly. With `renderTextureFormatPolicy = 'native'`, WebGL1
+depth requests still reject the substitution.
+
+The WebGL1 conversion uses powers of two to determine the binary16 step,
+including the subnormal interval. It rounds halfway values to the even
+neighbour. Receivers use the same arithmetic for comparisons. In temporary
+development checks Chromium and Firefox each matched 61,440 values per
+WebGL version, covering every binary16 interval from zero to one, its lower
+endpoint, midpoint and both adjacent Float32 values around that midpoint.
+
+Both browsers passed 48 WebGL1 scenes with RGBA16F and the same 48 with
+the extension hidden. Uniform and PSSM directional, spot and projected
+point shadows covered additive and modulative modes, two slopes and two
+camera projections. Each scene retained an occluder and matched the unshadowed
+self-reception control across 225 pixels in each of the main and XML texture
+views. Each browser also passed 120 checks for two-light publication, failed
+attachment validation and retries. CPU selection checks covered 1,636
+assertions across storage policies, extension sets and precision reports.
+
 ## Texture-shadow storage (development 2026-12-11)
 
 `<shadows useDepthTexture="true|false">` selects storage when a
@@ -251,7 +288,7 @@ scalar shadow maps. [Reader and storage selection](https://github.com/Miktor/pub
 
 | Source storage | Three.js representation | Standard material sampling |
 | --- | --- | --- |
-| `PF_FLOAT16_R` (OpenGL) | WebGL2 R16F, nearest filtering | Compare normalized caster and biased receiver depths at binary16 precision with native PCF. |
+| `PF_FLOAT16_R` (OpenGL) | WebGL2 R16F or converted WebGL1 RGBA16F, nearest filtering | Compare normalized caster and biased receiver depths at binary16 precision with native PCF. |
 | `PF_L8` | WebGL2 R8, nearest filtering | Sample a projected caster mask. Background is 1 and caster coverage is 0. Modulative shading applies the configured tint and fade. |
 
 The renderer first generates its normal packed caster atlas. A GPU pass then
@@ -298,8 +335,9 @@ the light leaves the budget. The native r160 map remains at `light.shadow.map`.
 Textures are borrowed by callers and released with the loaded result.
 
 `renderTextureFormatPolicy = 'native'` rejects unsupported scalar formats.
-`'convert'` uses RGBA8 for a luminance mask on WebGL1 and retains the native
-packed depth sampler when R16F is unavailable. The additional full-atlas
+`'convert'` uses RGBA8 for a luminance mask on WebGL1. It selects
+[RGBA16F](#webgl1-half-float-shadow-depth) for compatible WebGL1 depth
+requests and retains packed sampling when scalar storage is unavailable. The additional full-atlas
 publication costs one target and one GPU draw per updated selected light.
 Native storage is checked against the actual framebuffer on allocation.
 [WebGL floating colour buffers](https://registry.khronos.org/webgl/extensions/EXT_color_buffer_float/)
