@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { targetLightDirection } from './light-direction.js';
+import { worldUpdate } from './world-update.js';
+import { ogreWorldPosition } from './camera.js';
 import { check } from './xml.js';
 
 /**
@@ -102,3 +104,39 @@ export class OgreDirectionalLight extends sourceTargetLight(THREE.DirectionalLig
 
 /** Native spotlight with OGRE direction and clone-owned target. @extends THREE.SpotLight */
 export class OgreSpotLight extends sourceTargetLight(THREE.SpotLight) {}
+
+/**
+ * Build a light class with OGRE 1.7/1.8 local position semantics. Preserve
+ * native basis columns for application children and area-light dimensions.
+ * Only the world origin changes. Recompute it before the native target sees
+ * its parent, including on direct getWorldPosition and shadow-camera calls.
+ * @param {Function} Base - Point, area or source-target light constructor.
+ * @returns {Function} Cloneable light class with source position updates.
+ * @internal
+ */
+function legacyLight(Base) {
+  return class extends worldUpdate(Base) {
+    /**
+     * Update the native matrix using an independent local position offset.
+     * An explicit application matrix remains under Three.js control.
+     * @returns {void}
+     * @internal
+     */
+    updateOgreMatrixWorld() {
+      if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+      else this.matrixWorld.copy(this.matrix);
+      if (this.matrixAutoUpdate) this.matrixWorld.setPosition(ogreWorldPosition(this));
+    }
+  };
+}
+
+/**
+ * Constructors for the opt-in OGRE 1.8 position policy. Each class keeps
+ * the inherited native light flags, shadow type, target and clone contract.
+ * @type {Readonly<Record<string, Function>>}
+ * @internal
+ */
+export const legacyLightTypes = Object.freeze({
+  point: legacyLight(THREE.PointLight), directional: legacyLight(OgreDirectionalLight),
+  spot: legacyLight(OgreSpotLight), rect: legacyLight(THREE.RectAreaLight)
+});

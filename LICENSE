@@ -8,6 +8,9 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
+- Camera and light positioning and light ordering follow OGRE 1.7.4,
+  1.8.1 and the referenced OGRE revision (OGRE Team, MIT). The JavaScript
+  implementations are original project code.
 - The secondary vertex colour shader is original project code informed by
   OGRE 1.8.1 GLRenderSystem (OGRE Team, MIT) and Khronos EXT_secondary_color.
 - Cube direction addressing follows the Khronos ARB_texture_cube_map

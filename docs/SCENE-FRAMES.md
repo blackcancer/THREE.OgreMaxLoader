@@ -74,3 +74,45 @@ application mutations, or all devices/exporter versions. Query tests establish
 portable bridge continuity, not native unattached-object crash behavior. Camera
 clip/orthographic XML values retain the current bridge projection convention;
 full physical unit-conversion policy remains to qualify. Full V2 remains open.
+
+## Camera and light offsets
+
+`loader.movablePositionMode` selects the engine convention before loading.
+The OgreMax exporter version does not uniquely identify the consuming engine.
+Both the scene and model readers use the captured value, including bone
+attachments. The same choice applies to camera and light offsets in DotScene.
+
+| Policy | Offset from the owner's derived origin |
+| --- | --- |
+| `'scaled'` (default) | Rotate the local position after multiplying by the owner's derived scale. |
+| `'ogre1.8'` | Rotate the local position in source units. Apply the scene's unit conversion once, independently of owner scale. |
+
+For a parent at X = 10 with scale X = 3 and a camera at local X = 2,
+the resulting source X is 16 or 12 respectively. With two units per metre
+and conversion enabled, these become 8 or 6 metres. A zero parent scale
+still permits a local offset in the historical mode. Ancestor translations,
+node scales and bone motion retain their respective rules. Camera tracking
+uses the [engine-specific offset frame](CAMERAS.md#tracking-and-coordinate-conversion).
+Light query bounds continue to describe the owner, independently of the
+illumination origin. The rectangular light extension uses the same position
+policy. The new mode also selects the [directional tie rule](SHADOWS.md#named-light-order).
+
+The 1.7.4 and [1.8.1 sources](https://mirrors.edge.kernel.org/ubuntu/pool/universe/o/ogre-1.8/)
+agree in OgreCamera.cpp line 344 and OgreLight.cpp line 278. In the later
+pinned revision [Camera](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreCamera.cpp#L403)
+and [Light](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreLight.cpp#L209)
+use [Node's full transform](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreNode.cpp#L491)
+with local positioning enabled.
+
+Both native matrix APIs now publish the camera's final world matrix before
+updating descendants. [Three.js r160 Camera.clone](https://github.com/mrdoob/three.js/blob/r160/src/cameras/Camera.js#L61)
+ignores the recursive argument. Private reflection and shadow views use
+the concrete camera's nonrecursive copy path. Custom camera clone methods
+must supply a distinct detached camera with no children.
+
+Development checks on 2026-12-12 used temporary probes. 6,485 Node checks
+covered transforms, model instances, native children, clones and configuration
+capture. A further 144 covered moving bone attachments and private view copies.
+Chromium and Firefox passed 2,112 WebGL1/2 checks of main and XML camera
+illumination and 448 reflection checks with a non-cloneable camera child,
+including PSSM. These counts include state assertions and pixel comparisons.

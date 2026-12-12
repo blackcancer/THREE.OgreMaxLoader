@@ -495,6 +495,11 @@ now contributes to converted unlit OGRE passes in the main view and XML
 camera captures. Temporary checks cover texture replacement and shadow
 modulation independently of secondary alpha.
 
+[Camera and light offsets](SCENE-FRAMES.md#camera-and-light-offsets)
+have development evidence for scaled and historical OGRE placement, including
+bone owners and camera children. [Named light ordering](SHADOWS.md#named-light-order)
+covers source map ordering and Real precision at the shadow budget boundary.
+
 ## Remaining V2 blockers
 
 [Live plane equations](PLANES.md#live-reflection-and-shadow-equations)

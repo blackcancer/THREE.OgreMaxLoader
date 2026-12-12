@@ -1,19 +1,41 @@
+import { worldUpdate } from './world-update.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
 
 const infiniteFarAdjust = 0.00001;
 
 /**
+ * Locate the source-to-output conversion outside the XML hierarchy. Search
+ * the current ancestors because a model can move into another scene after
+ * parsing, and its original temporary root may already have been removed.
+ * @param {THREE.Object3D} object - Current camera, light or aimed node.
+ * @returns {THREE.Object3D|undefined} Conversion group, if enabled.
+ * @throws {OgreMaxError} E_RANGE for invalid live unit metadata.
+ * @internal
+ */
+export function coordinateFrame(object) {
+  for (let frame = object.parent; frame; frame = frame.parent) {
+    if (!Object.hasOwn(frame.userData, 'ogreUnitScale')) continue;
+    const unit = frame.userData.ogreUnitScale;
+    check(Number.isFinite(unit) && unit > 0, 'Invalid movable unit conversion', 'E_RANGE');
+    return frame;
+  }
+}
+
+/**
  * Compose OGRE's source transforms until a caller-supplied manual world matrix.
+ * OGRE 1.7/1.8 cameras and lights apply the parent's rotation to their
+ * unit-converted offset while ordinary child nodes inherit the complete scale.
  * A manual matrix is an application-owned boundary; XML descendants inherit
  * its decomposed components without discarding its placement.
  * @param {THREE.Object3D|null} node - Scene node, or null for world space.
+ * @param {THREE.Object3D|null} [frameRoot=null] - Excluded conversion ancestor for source-space target math.
  * @returns {{position: THREE.Vector3, orientation: THREE.Quaternion, scale: THREE.Vector3}}
  */
-function ogreDerivedTransform(node) {
+function ogreDerivedTransform(node, frameRoot = null) {
   const chain = [];
   let current = node;
-  while (current) {
+  while (current && current !== frameRoot) {
     chain.push(current);
     if (!current.matrixAutoUpdate) break;
     current = current.parent;
@@ -21,13 +43,21 @@ function ogreDerivedTransform(node) {
   const position = new THREE.Vector3();
   const orientation = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
-  if (current && !current.matrixAutoUpdate) {
+  if (current && current !== frameRoot && !current.matrixAutoUpdate) {
     current.matrixWorld.decompose(position, orientation, scale);
     chain.pop();
   }
   for (let index = chain.length - 1; index >= 0; index--) {
     const part = chain[index];
-    position.add(part.position.clone().multiply(scale).applyQuaternion(orientation));
+    const delta = part.position.clone();
+    if (part.userData.ogreUnscaledOffset === true && (part.isLight || part.isCamera)) {
+      // OGRE 1.7/1.8 movable offsets are measured in source units. The
+      // conversion frame is outside the XML hierarchy and survives zero
+      // or negative scales without dividing by the inherited scale.
+      const frame = coordinateFrame(part);
+      if (frame && frame !== frameRoot) delta.multiplyScalar(frame.userData.ogreUnitScale);
+    } else delta.multiply(scale);
+    position.add(delta.applyQuaternion(orientation));
     orientation.multiply(part.quaternion);
     scale.multiply(part.scale);
   }
@@ -39,9 +69,10 @@ function ogreDerivedTransform(node) {
  * of parent scales. Decomposing Three.js's sheared world matrix is not
  * equivalent when rotated nodes have nonuniform scales.
  * @param {THREE.Object3D|null} node - Scene node, or null for world orientation.
- * @returns {THREE.Quaternion} Normalized world orientation.
+ * @param {THREE.Object3D|null} [frameRoot=null] - Excluded conversion ancestor.
+ * @returns {THREE.Quaternion} Normalized orientation in the selected frame.
  */
-export function ogreWorldOrientation(node) { return ogreDerivedTransform(node).orientation; }
+export function ogreWorldOrientation(node, frameRoot = null) { return ogreDerivedTransform(node, frameRoot).orientation; }
 
 /**
  * Resolve a node-local point using OGRE's default derived-position rule.
@@ -50,10 +81,11 @@ export function ogreWorldOrientation(node) { return ogreDerivedTransform(node).o
  * instead introduce shear between rotated, nonuniformly scaled ancestors.
  * @param {THREE.Object3D|null} node - Scene node, or null for world coordinates.
  * @param {THREE.Vector3} [offset=new THREE.Vector3()] - Point in node-local space.
- * @returns {THREE.Vector3} Derived world-space point; neither input is mutated.
+ * @param {THREE.Object3D|null} [frameRoot=null] - Excluded conversion ancestor.
+ * @returns {THREE.Vector3} Derived point in the selected frame; neither input is mutated.
  */
-export function ogreWorldPosition(node, offset = new THREE.Vector3()) {
-  const { position, orientation, scale } = ogreDerivedTransform(node);
+export function ogreWorldPosition(node, offset = new THREE.Vector3(), frameRoot = null) {
+  const { position, orientation, scale } = ogreDerivedTransform(node, frameRoot);
   return position.add(offset.clone().multiply(scale).applyQuaternion(orientation));
 }
 
@@ -92,17 +124,20 @@ function updateOgreView(camera) {
  * @returns {Function} Camera class preserving OGRE view semantics.
  */
 function ogreViewCamera(Base) {
-  return class extends Base {
-    /** @inheritdoc */
-    updateMatrixWorld(force) {
-      super.updateMatrixWorld(force);
-      updateOgreView(this);
-    }
-
-    /** @inheritdoc */
-    updateWorldMatrix(updateParents, updateChildren) {
-      super.updateWorldMatrix(updateParents, updateChildren);
-      updateOgreView(this);
+  return class extends worldUpdate(Base) {
+    /**
+     * Install both view matrices before native children inherit the view.
+     * Application-supplied local matrices retain ordinary parent composition.
+     * @returns {void}
+     * @internal
+     */
+    updateOgreMatrixWorld() {
+      if (this.matrixAutoUpdate) updateOgreView(this);
+      else {
+        if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        else this.matrixWorld.copy(this.matrix);
+        this.matrixWorldInverse.copy(this.matrixWorld).invert();
+      }
     }
   };
 }
@@ -271,4 +306,24 @@ export function ogreFixedYawOrientation(direction) {
   right.normalize();
   const up = new THREE.Vector3().crossVectors(back, right);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
+}
+
+/**
+ * Copy a camera for a private XML reflection or shadow viewport. Three.js
+ * r160 Camera.clone ignores the recursive argument. Object3D.clone forwards
+ * it to the concrete camera's copy method, retaining projection fields and
+ * the imported camera class without visiting attached application objects.
+ * Custom clone implementations remain responsible for their own contract.
+ * @param {THREE.Camera} camera - Borrowed source view.
+ * @returns {THREE.Camera} Independent detached view without descendants.
+ * @throws {OgreMaxError} E_ADAPTER for an invalid application camera clone.
+ * @see https://github.com/mrdoob/three.js/blob/r160/src/cameras/Camera.js#L61
+ * @internal
+ */
+export function cloneViewCamera(camera) {
+  const view = camera.clone === THREE.Camera.prototype.clone
+    ? THREE.Object3D.prototype.clone.call(camera, false) : camera.clone(false);
+  check(view?.isCamera && view !== camera && view.parent === null && view.children.length === 0,
+    'Private camera clone must be independent, detached and childless', 'E_ADAPTER');
+  return view;
 }

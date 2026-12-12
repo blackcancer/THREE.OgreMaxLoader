@@ -1,3 +1,4 @@
+import { cloneViewCamera } from './camera.js';
 import { registerLineTexture } from './texture-sampling.js';
 import { projectTextureLayer, textureLayerKey } from './texture-layers.js';
 import { bindRenderSampler, registerRenderSampler, samplerSlot } from './render-samplers.js';
@@ -474,7 +475,7 @@ export class RenderTextures {
           detachedPlanes.set(referenceName, plane);
           entry.plane = plane;
         }
-        entry.reflectionCamera = entry.camera?.clone(false);
+        entry.reflectionCamera = entry.camera ? cloneViewCamera(entry.camera) : undefined;
         entry.reflectionSource = entry.camera;
       }
       for (const binding of entry.materials) this.bindMaterial(entry, binding);
@@ -726,7 +727,7 @@ export class RenderTextures {
         const plane = entry.reference?.userData.ogrePlane
           ? movableWorldPlane(entry.reference, this.unitScale)
           : scenePlane(entry.plane, this.sourceFrame);
-        const reflected = entry.reflectionSource === source ? entry.reflectionCamera : source.clone(false);
+        const reflected = entry.reflectionSource === source ? entry.reflectionCamera : cloneViewCamera(source);
         camera = reflectedCamera(source, plane, reflected, entry.projection);
         entry.reflectionSource = source;
         entry.reflectionCamera = reflected;

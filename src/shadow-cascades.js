@@ -1,3 +1,4 @@
+import { cloneViewCamera } from './camera.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
 import { cloneMaterial } from './material-variants.js';
@@ -55,7 +56,7 @@ export function prepareShadowCascadeFrames(cameras, intervals) {
   });
   const matrices = projections.map(matrix => new THREE.Matrix4().set(
     0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(matrix));
-  return { cameras: cameras.map(camera => camera.clone(false)), projections,
+  return { cameras: cameras.map(camera => cloneViewCamera(camera)), projections,
     frameExtents: new THREE.Vector2(columns, rows),
     viewports: cameras.map((_, index) => new THREE.Vector4(index % columns, Math.floor(index / columns), 1, 1)),
     descriptor: Object.freeze({ count, columns, rows, matrices, ranges }) };

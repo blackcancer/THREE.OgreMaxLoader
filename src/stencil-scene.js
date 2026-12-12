@@ -1,3 +1,4 @@
+import { orderSceneLights } from './light-order.js';
 import * as THREE from 'three';
 import { check } from './xml.js';
 import { cloneMaterial, originalMaterial } from './material-variants.js';
@@ -369,6 +370,7 @@ function drawStencilScene(renderer, root, camera, options, additive, frame) {
       if (object.castShadow && object.layers.test(camera.layers)
         && (object.isDirectionalLight || object.isPointLight || object.isSpotLight)) lights.push(object);
     });
+    if (options.lights === undefined) orderSceneLights(lights);
     check((options.lights === undefined || Array.isArray(options.lights)) && new Set(lights).size === lights.length
       && lights.every(light => light?.isDirectionalLight || light?.isPointLight || light?.isSpotLight), 'Invalid stencil light list');
     validateStencilShadowMask(renderer, camera, { volumes: [] }, maskOptions);
@@ -437,6 +439,7 @@ function drawStencilScene(renderer, root, camera, options, additive, frame) {
         && !light.userData.ogreLightContributions?.ambient
         && (light.isDirectionalLight || light.isPointLight || light.isSpotLight || light.isRectAreaLight)
         && boundsFor(light).rect !== false);
+      orderSceneLights(directLights);
       // Resolve technique peers within one drawable/geometry slot. Shared source
       // materials can have different live variants on different objects or RTT
       // schemes; never reuse their compiled phase plan across those contexts.

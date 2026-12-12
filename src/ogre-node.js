@@ -1,3 +1,4 @@
+import { worldUpdate } from './world-update.js';
 import * as THREE from 'three';
 import { ogreWorldOrientation, ogreWorldPosition, ogreWorldScale } from './camera.js';
 
@@ -8,43 +9,20 @@ import { ogreWorldOrientation, ogreWorldPosition, ogreWorldScale } from './camer
  * @returns {Function} Constructor with OGRE world-update semantics.
  */
 function ogreDerivedNode(Base) {
-  return class extends Base {
-  /** @inheritdoc */
-  updateMatrixWorld(force) {
-    if (this.matrixAutoUpdate) this.updateMatrix();
-    if (this.matrixWorldNeedsUpdate || force) {
-      this.updateOgreMatrixWorld();
-      this.matrixWorldNeedsUpdate = false;
-      force = true;
+  return class extends worldUpdate(Base) {
+    /**
+     * Compose the world matrix from XML-derived transform components. Explicit
+     * application-owned matrices retain Three.js's usual manual-matrix behavior.
+     * @returns {void}
+     */
+    updateOgreMatrixWorld() {
+      if (!this.matrixAutoUpdate) {
+        if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        else this.matrixWorld.copy(this.matrix);
+        return;
+      }
+      this.matrixWorld.compose(ogreWorldPosition(this), ogreWorldOrientation(this), ogreWorldScale(this));
     }
-    for (const child of this.children) {
-      if (child.matrixWorldAutoUpdate || force) child.updateMatrixWorld(force);
-    }
-  }
-
-  /** @inheritdoc */
-  updateWorldMatrix(updateParents, updateChildren) {
-    if (updateParents && this.parent?.matrixWorldAutoUpdate) this.parent.updateWorldMatrix(true, false);
-    if (this.matrixAutoUpdate) this.updateMatrix();
-    this.updateOgreMatrixWorld();
-    if (updateChildren) for (const child of this.children) {
-      if (child.matrixWorldAutoUpdate) child.updateWorldMatrix(false, true);
-    }
-  }
-
-  /**
-   * Compose the world matrix from XML-derived transform components. Explicit
-   * application-owned matrices retain Three.js's usual manual-matrix behavior.
-   * @returns {void}
-   */
-  updateOgreMatrixWorld() {
-    if (!this.matrixAutoUpdate) {
-      if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
-      else this.matrixWorld.copy(this.matrix);
-      return;
-    }
-    this.matrixWorld.compose(ogreWorldPosition(this), ogreWorldOrientation(this), ogreWorldScale(this));
-  }
   };
 }
 

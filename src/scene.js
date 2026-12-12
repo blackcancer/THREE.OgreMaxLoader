@@ -16,7 +16,7 @@ import { sky, skyDefinitions } from './sky.js';
 import { usesSkyNodes } from './sky-orientation.js';
 import { objectData } from './object-data.js';
 import { readMovableMask, renderFlags } from './render-flags.js';
-import { OgrePerspectiveCamera, OgreOrthographicCamera, ogreWorldOrientation, ogreWorldPosition, ogreFixedYawOrientation } from './camera.js';
+import { coordinateFrame, OgrePerspectiveCamera, OgreOrthographicCamera, ogreWorldOrientation, ogreWorldPosition, ogreFixedYawOrientation } from './camera.js';
 import { OgreSceneNode } from './ogre-node.js';
 import { ogreDirectionRotation } from './direction-rotation.js';
 import { shadows } from './shadows.js';
@@ -47,7 +47,7 @@ import { withBackgroundAlpha } from './scene-background.js';
 import { rememberModelName, rememberModelAnimations } from './model-namespace.js';
 import { recordSceneAnimation, recordSceneModel } from './animation-library.js';
 import { rememberNodeInitialState } from './node-initial-state.js';
-import { OgreDirectionalLight, OgreSpotLight } from './target-light.js';
+import { OgreDirectionalLight, OgreSpotLight, legacyLightTypes } from './target-light.js';
 import { readLightValues } from './light-values.js';
 export { billboards };
 
@@ -461,12 +461,27 @@ export function scene(node, context, environmentPrevalidated, lightsPrevalidated
     contents(children(source, 'entities').at(-1), holder);
     batches.push({ node: source, parent: holder });
   }
+  /**
+   * Check that a target path can be composed directly in source space.
+   * Manual matrices and external targets require the output-space fallback.
+   * @param {THREE.Object3D} object - Controlled movable or referenced node.
+   * @param {THREE.Object3D} frame - Active source conversion ancestor.
+   * @returns {boolean} Whether all intervening local poses are available.
+   */
+  function inSourceFrame(object, frame) {
+    for (let part = object; part; part = part.parent) {
+      if (part === frame) return true;
+      if (!part.matrixAutoUpdate) return false;
+    }
+    return false;
+  }
   const updates = [];
   /**
    * Resolve look/track references after graph construction, including attachments.
    * An explicit look position wins over nodeName; track offsets are expressed
-   * in world space for scene nodes, but in the target's local frame for cameras,
-   * matching SceneNode::_autoTrack and Camera::_autoTrack respectively.
+   * in source world space for scene nodes and historical OGRE cameras.
+   * Modern cameras follow the target's transformed local offset. World
+   * points, offsets and camera fixed yaw use the active XML axis/unit frame.
    * OGRE cameras always look at world-space
    * positions with their native -Z; only scene nodes use relativeTo and
    * localDirection. Re-running replaces tracking callbacks instead of
@@ -501,14 +516,28 @@ export function scene(node, context, environmentPrevalidated, lightsPrevalidated
           check(!name || link.target || explicit, `Unknown target ${name}`, 'E_RANGE');
           const update = () => {
             const target = link.target;
-            const position = explicit ? explicit.clone() : tracking && !cameraTarget
-              ? ogreWorldPosition(target).add(offset) : ogreWorldPosition(target, offset);
+            // Work directly in source coordinates when possible. A round
+            // trip through the axis quaternion turns an exactly vertical
+            // aim into a tiny horizontal vector and changes fixed-yaw roll.
+            const frame = coordinateFrame(link.object);
+            const local = frame && dialect === 'ogremax' && inSourceFrame(link.object, frame)
+              && (explicit || inSourceFrame(target, frame)) ? frame : null;
+            const outside = local ? null : frame;
+            const worldTrack = tracking && (!cameraTarget || link.object.userData.ogreUnscaledOffset === true);
+            let position;
+            if (explicit) {
+              position = outside && (cameraTarget || space === 'world') ? ogreWorldPosition(outside, explicit) : explicit.clone();
+            } else if (worldTrack) {
+              const delta = outside ? offset.clone().multiplyScalar(outside.userData.ogreUnitScale)
+                .applyQuaternion(ogreWorldOrientation(outside)) : offset;
+              position = ogreWorldPosition(target, undefined, local).add(delta);
+            } else position = ogreWorldPosition(target, offset, local);
             if (!cameraTarget) {
               // SceneNode::lookAt subtracts the origin in the requested space;
               // setDirection rotates into parent space without applying scale.
               const direction = position.clone();
               if (!explicit || space === 'world') {
-                direction.sub(ogreWorldPosition(link.object)).applyQuaternion(ogreWorldOrientation(link.object.parent).invert());
+                direction.sub(ogreWorldPosition(link.object, undefined, local)).applyQuaternion(ogreWorldOrientation(link.object.parent, local).invert());
               } else if (space === 'parent') direction.sub(link.object.position);
               else direction.applyQuaternion(link.object.quaternion);
               check(Number.isFinite(direction.lengthSq()), 'Target direction overflows');
@@ -522,15 +551,18 @@ export function scene(node, context, environmentPrevalidated, lightsPrevalidated
               }
               return;
             }
-            const worldPosition = ogreWorldPosition(link.object);
+            const worldPosition = ogreWorldPosition(link.object, undefined, local);
             let quaternion;
             if (dialect === 'ogremax') {
               const direction = position.clone().sub(worldPosition);
               check(Number.isFinite(direction.lengthSq()), 'Camera target direction overflows');
               if (direction.lengthSq() === 0) return;
-              quaternion = ogreFixedYawOrientation(direction);
+              if (outside) {
+                const axes = ogreWorldOrientation(outside);
+                quaternion = ogreFixedYawOrientation(direction.applyQuaternion(axes.clone().invert())).premultiply(axes);
+              } else quaternion = ogreFixedYawOrientation(direction);
             } else quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(worldPosition, position, link.object.up));
-            quaternion.premultiply(ogreWorldOrientation(link.object.parent).invert());
+            quaternion.premultiply(ogreWorldOrientation(link.object.parent, local).invert());
             link.object.quaternion.copy(quaternion);
           };
           link.update = update;
@@ -602,7 +634,8 @@ export function light(node, context, prevalidated = false, sourceReader = 'scene
   if (!prevalidated) validateLightXML(node, context, sourceReader);
   const values = readLightValues(node, context?.sceneDialect, sourceReader, context);
   const { type, power, diffuse, specular, direction, attenuation, outer, inner, falloff } = values;
-  const types = { point: THREE.PointLight, directional: OgreDirectionalLight, spot: OgreSpotLight, rect: THREE.RectAreaLight };
+  const legacy = context?.configuration?.movablePositionMode === 'ogre1.8';
+  const types = legacy ? legacyLightTypes : { point: THREE.PointLight, directional: OgreDirectionalLight, spot: OgreSpotLight, rect: THREE.RectAreaLight };
   const result = new types[type](new THREE.Color(...diffuse), power);
   if (type !== 'rect') {
     // OGRE Light owns a local direction independently of its shadow-camera
@@ -610,6 +643,7 @@ export function light(node, context, prevalidated = false, sourceReader = 'scene
     // a cloneable array for Three.js Object3D.copy/userData serialization.
     result.userData[type === 'point' ? 'ogrePointDirection' : 'ogreLightDirection'] = direction.toArray();
   }
+  if (legacy) result.userData.ogreUnscaledOffset = true;
   result.userData.ogreSpecularColor = specular;
   result.name = attr(node, 'name');
   result.visible = bool(node, 'visible', true, context);
@@ -686,6 +720,7 @@ export function camera(node, dialect = 'ogremax', context, sourceReader = 'scene
     : new OgreOrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, near, far);
   result.name = holder.name;
   result.userData = holder.userData;
+  if (context?.configuration?.movablePositionMode === 'ogre1.8') result.userData.ogreUnscaledOffset = true;
   result.visible = holder.visible;
   result.position.copy(holder.position); result.quaternion.copy(holder.quaternion); result.scale.copy(holder.scale);
   return result;

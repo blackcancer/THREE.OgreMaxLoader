@@ -1,3 +1,4 @@
+import { orderSceneLights, shadowDistanceKey } from './light-order.js';
 import { hasVolumeLayer } from './texture-layers.js';
 import { bindOptimalPlane, checkedPlane, scenePlane } from './scene-planes.js';
 import { rasterLimits } from './framebuffer-raster.js';
@@ -20,7 +21,7 @@ import { spotShadowCamera, prepareSpotShadow } from './spot-shadow.js';
 import { transparentShadowQueue, nonReceivingShadowMaterial } from './shadow-receivers.js';
 import { captureSceneRenderer, registerSceneRenderer } from './scene-renderer.js';
 import { installStencilScene } from './stencil-runtime.js';
-import { hasOgreFarZero, ogreCameraClipScale, ogreCameraWorldPosition } from './camera.js';
+import { hasOgreFarZero, ogreCameraClipScale, ogreCameraWorldPosition, cloneViewCamera } from './camera.js';
 import { alphaCaster, bindCasterSlots, releaseCasterSlots } from './shadow-alpha.js';
 import { hasAlphaRejection } from './material.js';
 import { shadowCameraDescription, shadowTextureDescription, shadowTechnique } from './shadow-camera-xml.js';
@@ -482,7 +483,7 @@ function preparePSSMShadow(light, view, root, settings, offset, unitsPerMeter, f
     else if (light.isSpotLight) prepareFocusedSpotShadow(preview, slice.camera, root, size, true, unitsPerMeter, policy)();
     else prepareFocusedPointShadow(preview, slice.camera, root, offset, unitsPerMeter, farDistance, true, policy)();
     preview.shadow.updateMatrices(preview);
-    cameras.push(preview.shadow.camera.clone(false)); intervals.push({ near: slice.near, far: slice.far });
+    cameras.push(cloneViewCamera(preview.shadow.camera)); intervals.push({ near: slice.near, far: slice.far });
   }
   const frames = prepareShadowCascadeFrames(cameras, intervals);
   return prepareProjectedShadow(light, frames.projections[0], frames.cameras[0], frames);
@@ -562,7 +563,7 @@ export function releaseShadowMaterials(root) {
  * material, as OGRE leaves it to the original material's shader. A named
  * receiver pass has no effect in an integrated mode. A non-integrated additive
  * or modulative mode may install an adapted receiver overlay.
- * Other OGRE techniques remain explicit errors pending their implementations.
+ * Stencil techniques use their separate scene renderer.
  * Non-integrated automatic receipt applies only to source solid-collection
  * techniques. RGB blend factors and first-pass depth/colour state select that
  * collection, not diffuse alpha alone. Loader-created multipasses follow their
@@ -593,6 +594,8 @@ export function releaseShadowMaterials(root) {
  * lights compete for the initial texture budget or selected point lights use
  * a projected camera. Non-Scene roots must still
  * be configured explicitly because Three.js does not call their scene hook.
+ * Named XML lights enter the stable distance sort in UTF-8 name order.
+ * The ogre1.8 position mode also selects that engine's directional tie rule.
  * With a camera, lights must match its layers, and point/spot source attenuation
  * spheres must intersect its frustum. Directional and unlimited native lights
  * are always spatially eligible. A zero XML radius tests only the light origin.
@@ -797,13 +800,14 @@ export function shadows(node, root, context, unitsPerMeter = 1, inheritedFarDist
     const frustum = camera ? new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)) : null;
     const planes = frustum && hasOgreFarZero(camera) ? frustum.planes.filter((_, index) => index !== 4) : frustum?.planes;
     const eligible = [];
+    if (textureTechnique && count > 0) orderSceneLights(candidates);
     if (textureTechnique && count > 0) for (const light of candidates) {
-      if (light.isDirectionalLight) { eligible.push({ light, distance: 0 }); continue; }
+      if (light.isDirectionalLight) { eligible.push({ light, distance: shadowDistanceKey(light, eye, null, unitsPerMeter) }); continue; }
       const range = lightSelectionRange(light, unitsPerMeter);
       const position = light.getWorldPosition(new THREE.Vector3());
       check(position.toArray().every(value => Number.isFinite(Math.fround(value))), 'Invalid positional shadow light origin', 'E_RANGE');
       if (range === Infinity || !planes?.some(plane => plane.distanceToPoint(position) < -range)) {
-        eligible.push({ light, distance: position.distanceToSquared(eye) });
+        eligible.push({ light, distance: shadowDistanceKey(light, eye, position, unitsPerMeter) });
       }
     }
     eligible.sort((a, b) => a.distance - b.distance);

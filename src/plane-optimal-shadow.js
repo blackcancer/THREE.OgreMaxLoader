@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { check } from './xml.js';
 import { setProjectedPointMatrix } from './projected-point-material.js';
 import { targetLightDirection } from './light-direction.js';
-import { ogreCameraClipScale, ogreCameraWorldPosition } from './camera.js';
+import { ogreCameraClipScale, ogreCameraWorldPosition, cloneViewCamera } from './camera.js';
 import { bindShadowCascades } from './shadow-cascades.js';
 
 const cameraHooks = new WeakMap();
@@ -149,7 +149,7 @@ export function prepareProjectedShadow(light, projection, preview, frames) {
     }
     if (frames) {
       saved.frameCamera = shadow.camera;
-      saved.appliedCameras = frames.cameras.map(camera => camera.clone(false));
+      saved.appliedCameras = frames.cameras.map(camera => cloneViewCamera(camera));
     }
     if (light.isPointLight || frames) {
       saved.appliedExtents = frames?.frameExtents.clone() ?? new THREE.Vector2(1, 1);

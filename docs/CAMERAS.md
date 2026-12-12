@@ -235,8 +235,7 @@ resolution and dialect defaults as root/node cameras.
 Nested rotated nonuniform scales can shear Three.js world matrices, so target
 resolution composes parent quaternions directly instead of decomposing a
 sheared matrix. CPU tests compare both one-shot look and moving track directions
-for cameras and scene nodes after parent/target motion. Offsets are deliberately
-different: pinned [SceneNode::_autoTrack](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreSceneNode.cpp)
+for cameras and scene nodes after parent/target motion. With default placement, pinned [SceneNode::_autoTrack](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreSceneNode.cpp)
 adds the offset in world space, whereas
 [Camera::_autoTrack](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreCamera.cpp)
 transforms it by the target's full transform. CPU fixtures
@@ -314,3 +313,37 @@ format coverage. Remaining renderer-specific camera settings and cross-controlle
 target combinations still need qualification. Orthographic far-zero has numeric/raycaster tests and a rendered
 depth regression: overlapping red/green XML planes exchange front/back order at
 large distances, then both disappear beyond the effective finite far plane.
+
+## Tracking and coordinate conversion
+
+`loader.movablePositionMode` controls both the camera's [owner offset](SCENE-FRAMES.md#camera-and-light-offsets)
+and its `trackTarget/offset`. The two conventions produce different views
+when the target rotates or changes scale.
+
+- With `'scaled'`, [Camera::_autoTrack](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreCamera.cpp#L342)
+  transforms the offset by the complete target transform.
+- With `'ogre1.8'`, the camera adds the offset to the target origin in
+  source world coordinates. OgreCamera.cpp in 1.7.4 line 583 and 1.8.1
+  line 617 agree on this behavior. Scene nodes use this rule in both modes.
+
+For example, rotate a target a quarter turn around Z with an X scale of two.
+An X offset of two moves the modern aim point four units along Y. It moves
+the historical aim point two units along X. In either mode, source-world
+offsets follow axis and unit conversion exactly once. Explicit world look
+positions are points in the source frame. Node-local and parent-space
+positions retain their own frames. OgreMax cameras construct their fixed-Y
+orientation in source axes before conversion, preserving roll as well as aim.
+
+Temporary checks on 2026-12-12 compared 864 node/camera aim and right-axis
+vectors for both projections, three axes, conversion on and off, moving
+targets and both public parsers. Chromium and Firefox passed 672 WebGL1/2
+checks with distinct red and green markers for the two tracking rules,
+including XML camera textures and the main view.
+
+For converted OgreMax hierarchies the target solver evaluates both endpoints
+in the common source frame. This preserves an exactly vertical aim through
+axis conversion. Transforming forward and back can introduce a nonzero
+horizontal component, changing the fixed-yaw basis. An additional 216 checks
+covered vertical targets at three X coordinates, both signs, and coincidence
+after motion. Manual world matrices or a target outside the source hierarchy
+require output-space evaluation and retain floating-point conversion limits.

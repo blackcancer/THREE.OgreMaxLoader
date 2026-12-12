@@ -549,6 +549,26 @@ export class OgreMaxLoader extends THREE.Loader {
    */
   modelRootMode = 'flat';
   /**
+   * Select the parent transform applied to XML camera and light positions.
+   * The default scales local offsets by the derived parent scale. For OGRE
+   * 1.7.4 and 1.8.1, select 'ogre1.8' to rotate the local offset and add
+   * the parent origin without stretching the offset. The scene's axis and
+   * unit conversion still apply. Owner nodes and bones keep their scale.
+   * In legacy mode the tracked camera adds its offset in source world
+   * coordinates. The default transforms that offset in the target frame.
+   * Node tracking always uses source world space. Legacy mode gives directional
+   * lights and point lights at the camera equal shadow selection keys.
+   * The default gives directional lights priority. The policy follows objects
+   * through model instantiation and cloning, including XML render views.
+   * Captured before resource I/O. Invalid modes throw E_FORMAT. Native
+   * application cameras and lights are unaffected.
+   * @type {'scaled'|'ogre1.8'}
+   * @default 'scaled'
+   * @see https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreCamera.cpp#L403
+   * @see https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreLight.cpp#L209
+   */
+  movablePositionMode = 'scaled';
+  /**
    * Exporter version to use when its XML omits `ogreMaxVersion`.
    * This identifies the OgreMax exporter independently of the XML format
    * version and the minimum OGRE engine version. A model without its own

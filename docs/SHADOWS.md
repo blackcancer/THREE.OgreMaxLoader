@@ -1106,7 +1106,7 @@ receiver preferences with self-shadowing enabled before applying this policy.
 
 `shadowTextures count` defaults to two and accepts zero. Configuration budgets
 one native shadow atlas per selected light, prioritizing directional lights then
-world-space camera distance, with stable ordering for ties. Pass the active camera
+world-space camera distance, with [source ordering for ties](#named-light-order). Pass the active camera
 to `configureOgreShadows(renderer, camera)` when positional lights compete or an XML point/spot projection is selected, and
 use the same scene in subsequent renders. After the first successful configuration,
 a chained scene `onBeforeRender` hook refreshes selection for each camera before
@@ -1195,3 +1195,26 @@ the occluder in 12 configurations but retained up to 47 red levels of
 self-shadow error. Additional temporary probes checked 624 CPU conditions
 and 45 browser assertions per browser using reduced device limits, including
 a 96 by 64 five-split atlas, early rejection and successful retry.
+
+## Named light order
+
+OGRE iterates a [map keyed by name](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/include/OgreSceneManager.h#L413)
+for [visible lights](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreSceneManager.cpp#L2517).
+Its [stable shadow sort](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreTextureShadowRenderer.cpp#L1135)
+preserves that order for equal distances. Named XML lights now enter
+selection in UTF-8 name order. Anonymous and native lights keep their input
+slots before sorting. Automatic stencil traversal uses the same map ordering.
+Application-supplied stencil caster lists retain their explicit order.
+
+XML positional keys use Float32 component differences, products and sums
+in source units. The [later directional key](https://github.com/OGRECave/ogre/blob/5cccbeec824798629931cfd9184bde729610e30d/OgreMain/src/OgreLight.cpp#L503)
+is -1. In `movablePositionMode = 'ogre1.8'` the key is zero, matching
+OgreLight.cpp lines 568–578 in 1.7.4 and 1.8.1. A positional light located
+at the eye can therefore tie a directional light. The bridge re-evaluates
+visibility and ranking on every configured view, including camera motion.
+
+On 2026-12-12, 1,728 temporary Node checks exercised single-map selection,
+including supplementary Unicode characters, Float32 ties, visibility changes,
+both public parsing paths and a moving eye. Chromium and Firefox passed
+456 WebGL2 checks with a singular parent, competing directional, point or
+spot lights, and independent main and XML camera shadow maps.

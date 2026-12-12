@@ -9,6 +9,20 @@ This project follows **[Semantic Versioning](https://semver.org)** and the
 
 ## [Unreleased]
 
+### Added
+
+- Select `movablePositionMode = 'ogre1.8'` for historical OGRE camera and
+  light positions under scaled scene nodes, model instances and bones.
+
+### Fixed
+
+- Convert world look positions, tracking offsets and the camera yaw axis
+  with the scene. Honor historical source-world camera offsets in OGRE 1.8 mode.
+- Resolve XML shadow texture ties in OGRE name order at Float32 precision.
+  Use the source name order for automatic stencil light traversal.
+- Update children after their camera's final view is known. Keep application
+  children out of reflection and cascade camera copies on Three.js r160.
+
 ## [2.0.0-alpha.2] – 2026-12-12
 
 Development checkpoint for the XML loader, Three.js rendering and explicit

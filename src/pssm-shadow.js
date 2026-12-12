@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { check } from './xml.js';
-import { ogreCameraClipScale } from './camera.js';
+import { ogreCameraClipScale, cloneViewCamera } from './camera.js';
 import { preserveReflectionView } from './reflection-matrix.js';
 
 /**
@@ -62,7 +62,7 @@ export function pssmViewSlice(view, policy, index, unitsPerMeter) {
   const near = Math.fround(a - (index > 0 ? policy.splitPadding : 0)) / divisor;
   const far = Math.fround(b + (index < policy.splitCount - 1 ? policy.splitPadding : 0)) / divisor;
   check(a < b && near > 0 && far > near && [near, far].every(v => Number.isFinite(Math.fround(v))), 'Invalid padded PSSM interval', 'E_RANGE');
-  const camera = view.clone(false);
+  const camera = cloneViewCamera(view);
   preserveReflectionView(view, camera);
   camera.parent = view.parent;
   camera.near = near; camera.far = far;
