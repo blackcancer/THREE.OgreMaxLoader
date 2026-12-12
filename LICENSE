@@ -8,10 +8,787 @@ project's licence references; it does not introduce a change of licence.
 The former MIT label in the JavaScript header is not the project licence.
 
 Third-party material retains its own licence:
-- The OGRE schema snapshots in docs/reference/ are covered by the MIT
+- The secondary vertex colour shader is original project code informed by
+  OGRE 1.8.1 GLRenderSystem (OGRE Team, MIT) and Khronos EXT_secondary_color.
+- Cube direction addressing follows the Khronos ARB_texture_cube_map
+  specification. The sampling shader generator is original project code.
+- The texture layer and UV transform implementations follow OGRE 1.8.1 TextureUnitState,
+  ScriptTranslator and RTShaderSystem behaviour (OGRE Team, MIT). The
+  JavaScript implementation and shader generator are original project code.
+- The Node conversion example invokes an independently installed OGRE
+  OgreXMLConverter executable. No converter binary is distributed here.
+  The adapter implementation and example are original project code.
+- Portal visibility, motion, lighting and queries reference the OGRE 1.7.4
+  PCZSceneManager plugin, copyright (c) 2000-2011 Torus Knot Software Ltd,
+  under the MIT notice reproduced in docs/reference/LICENSE. The JavaScript
+  scene factory contract and Three.js integration are original work.
+- Shadow texture argument ranges follow OGRE SceneManager (OGRE Team, MIT).
+  Shadow publication and recovery use the Three.js r160 WebGLShadowMap
+  lifecycle (Three.js authors, MIT) with original project code.
+- XML sampler validation uses Three.js r160 program and uniform descriptors
+  (Three.js authors, MIT) and WebGL active uniform types. The adapter slot
+  syntax and validation code are original project implementations.
+- Spatial XML behavior references OgreMaxScene by AND Entertainment.
+  Portions of this work provided by OgreMax (www.ogremax.com).
+  Historical DotScene octree field names follow the DTD mirrored in
+  Sphinkie/LongForgottenEarth, revision da715c92581286cc62238de65e3a505c8feb9268.
+  The XML reader and Three.js integration are original implementations.
+- Live plane lookup follows OgreMaxScene by AND Entertainment.
+  Portions of this work provided by OgreMax (www.ogremax.com).
+  Derived equations reference OGRE MovablePlane (MIT).
+- Packed shadow comparisons follow Three.js r160 WebGLShadowMap, packing
+  and depth shader interfaces (MIT). The per-texel correction is original.
+- Cube camera naming, view selection and orientation reference OgreMaxScene
+  by AND Entertainment. Portions of this work provided by OgreMax (www.ogremax.com).
+  The storage rig uses Three.js r160 CubeCamera (MIT).
+- Flag alias behavior references OgreMaxScene and OgreMaxTypes by
+  AND Entertainment. Portions of this work provided by OgreMax (www.ogremax.com).
+- Primitive shadow programs compose Three.js r160 shader chunks and follow
+  its point and line material interfaces (MIT). OGRE 1.8.1 SceneManager
+  (MIT) documents the source shadow receiver queue.
+- The scoped vertex sampler references Three.js r160 WebGLMorphtargets
+  and morph shader interfaces (MIT). Its CPU implementation is original.
+- Pose lookup references OGRE Mesh and XMLMeshSerializer (MIT). WebGL1
+  matrix sampling follows the Three.js r160 Skeleton layout and shader
+  interfaces (MIT). The loader implementation is independently authored.
+- Transparent depth calculations reference OGRE SubEntity, Node and
+  BillboardSet (MIT). The view-order restoration code is original.
+- Separate user-data naming follows the OgreMax 2.6.3 exporter described in
+  docs/EXTERNAL-XML.md. Catalogue discovery is an original loader extension.
+- Animation activation order references OGRE 1.8.1 AnimationStateSet and
+  SceneManager and Three.js r160 AnimationAction (MIT).
+- Render-texture RGB565, compact and floating colour alternatives, and depth
+  storage reference the MIT-licensed OGRE pixel-format and GL RTT sources,
+  Three.js r160 and the Khronos WebGL specifications.
+- Render-target output validation references Three.js r160's material and
+  program selection and the Khronos WebGL 2 and GLSL ES 3.00 specifications.
+- Stencil viewport priority sequencing and layer attachment management reference
+  OGRE stencil/viewport source, Three.js r160 and the Khronos WebGL specifications.
+- Stencil camera far projection references the MIT-licensed OGRE SceneManager,
+  Frustum and Math implementations, and Three.js r160 camera/depth interfaces.
+- WebGL1 stencil far closure references homogeneous clipping and depth clamps
+  in the Khronos OpenGL specifications. The indexed clip-space implementation
+  uses Three.js r160 geometry interfaces and is independently authored.
+- Stencil light scissor references the float-Real projection in OGRE Frustum and
+  the SceneManager and StencilShadowRenderer viewport clipping behavior.
+- Stencil caster selection references the MIT-licensed OGRE 1.7.4 and 1.8.1
+  Light, SceneManager, DefaultSceneQueries and OctreeSceneQuery implementations.
+- Historical finite stencil extrusion references the MIT-licensed OGRE 1.8.1
+  AutoParamDataSource, Entity, MovableObject and ShadowCaster implementations.
+- Stencil colour snapshots reference WebGL 1 colour copies with
+  `WEBGL_color_buffer_float`, OpenGL ES 3.0 and WebGL 2 framebuffer blits,
+  integer colour rules and `EXT_float_blend`. The GPU copy and shader use
+  Three.js r160 framebuffer interfaces and are independently authored.
+- Texture-shadow visibility and focus selection reference the OGRE scene
+  manager's attenuation sphere and the Three.js r160 camera layer collection.
+- Render-texture owner selection and shadow XML defaults reference the
+  attributed OgreMax scene readers and the recovered 2.6.3 Viewer.
+- Shared reflection planes and viewport scheme selection reference the
+  attributed OgreMax scene readers. Per-unit projection uses Three.js r160
+  native shader chunks and the OGRE TextureUnitState documentation.
+- Scene and model boolean aliases reference OgreMaxUtilities and the
+  attributed scene and model readers.
+- Main-view background alpha references the attributed OgreMax scene and
+  colour readers and uses independently authored Three.js r160 state integration.
+- TerrainSceneManager XML and world-fragment integration references the
+  original OgreMax 2.6.3 exporters and viewer and the MIT-licensed OGRE 1.7.4
+  OctreeSceneManager sources. The Three.js implementation is independently
+  authored.
+- BSP world-geometry integration references the attributed OgreMax scene reader,
+  the MIT-licensed OGRE 1.7.4 BSPSceneManager and OgreMath sources, and the
+  public Quake III BSP layout. The implementation is independently authored.
+  The OGRE SDK sample BSP is an external verification resource.
+- Named octree manager query behavior references the MIT-licensed OGRE 1.7.4
+  OctreeSceneQuery, OctreeNode and Entity implementations.
+- Custom user-data type decoding references the original OgreMax manual,
+  public editor schema example and 2.6.3 writer. The implementation is
+  independently authored. The original XML example and writer binaries are
+  not distributed with the loader.
+- Model root application data references OgreMaxModel::LoadNode and
+  CreateInstance (2010 AND Entertainment) under the retained OgreMax Free
+  License attribution. Typed property names follow the OGRE DotScene DTD.
+- Separate user-data owner matching references the archived OgreMax change
+  history and the inspected 2.6.3 exporter modules. The JavaScript association
+  logic is independently authored.
+- R16F receiver-plane filtering references Microsoft's Cascaded Shadow Maps
+  documentation and uses the installed Three.js r160 shadow sampling chunk
+  under its MIT licence. The receiver-plane solve and WebGL integration are
+  independently authored.
+- Versioned OgreMax mask and render-queue behavior was verified against the
+  archived exporter documentation and Viewer. Geometry-manager ordering also
+  references the OGRE MIT-licensed sources. No Viewer binaries are distributed.
+- Per-viewport XML texture-shadow behavior references the attributed OgreMax
+  reader and OGRE 1.8 SceneManager. The local view isolation uses Three.js r160
+  under its distributed MIT licence.
+- Sky-node XML animations reference the attributed 2009 and 2011 OgreMax
+  readers and OGRE 1.8's MIT-licensed sky queue. The Three.js animation and
+  render integration is independently authored.
+- Terrain placement and external bound decoding reference the attributed
+  OgreMax readers and the retained MIT-licensed OGRE DotScene terrain loader.
+- Linear render-texture clears reference the OGRE GL3+ renderer under the
+  retained MIT notice. The WebGL framebuffer bridge uses Three.js r160 state
+  interfaces and Khronos WebGL format specifications.
+- Linked skeleton animation lookup and rebasing reference the OGRE XML
+  skeleton serializer, Skeleton and NodeAnimationTrack under the retained
+  OGRE MIT notice. The Three.js track binding and dependency staging are local.
+- Application-data handling references OgreMax's published TinyXML reader and
+  TinyXML's upstream whitespace behavior. Public scene exports informed
+  compatibility checks. The JavaScript decoder is independently authored and
+  the inspected assets are not distributed here.
+- Render-texture camera, plane and material binding behavior references the
+  attributed OgreMax reader and the public Mirror and DynamicEnvironmentMap
+  scenes. The local Three.js integration is independently authored. The SDK
+  scenes, material scripts and dependent assets are not distributed here.
+- Later XML lighting, orthographic windows, entity manual LOD materials and
+  render texture backgrounds reference the attributed 2011 OgreMax readers
+  and original exporter documentation. Public Maya and 3DS Max export examples
+  were used as input evidence. Native GLSL lighting functions are expanded
+  from installed Three.js r160 shader chunks under their distributed MIT licence.
+- The archived OgreMax exporter manual is cited for historical XML names.
+  Model reference and UV dimension parsing use local code based on those
+  documented names and the attributed OgreMax scene/model readers.
+- Texture-shadow storage selection follows the attributed OgreMax reader.
+  The publication pass and scalar sampling integration use the installed
+  Three.js r160 shader chunks under their distributed MIT licence. Binary16
+  depth rounding is local code using the Khronos GLSL ES 3.00 built-ins.
+- PSSM split arithmetic/padding and per-split LiSPSM policy reference pinned
+  OGRE PSSMShadowCameraSetup (copyright 2000-2014 Torus Knot Software Ltd and
+  2006 Matthias Fink, netAllied GmbH) under the retained MIT notice, alongside
+  the attributed OgreMax reader. Atlas/camera ownership and receiver integration
+  are independently authored. Vertex projection follows the OGRE shadow-mapping
+  tutorial and the Three.js r160 shadowmap_vertex chunk under its MIT notice.
+  Sampling locally expands installed Three.js r160
+  shader chunks at runtime; those dependency sources retain their distributed
+  MIT terms and are not copied into the project. Existing licence terms unchanged.
+- Later-reader shadow-camera controls reference the attributed OgreMax reader
+  and pinned OGRE focused/LiSPSM/plane/ray contracts. Immutable CPU policies,
+  homogeneous-plane geometry, validation and Three.js controller integration
+  are independently authored; no reference code/assets copied or terms changed.
+- Later-reader external records, entity blend-policy and cylindrical/capsule
+  descriptors reference the attributed 2010 OgreMax scene/model/utility readers
+  and existing OGRE/Three.js skeletal interfaces. Local CPU conversion, policy
+  ownership, validation and integration are independently authored; no reference
+  code or public XML assets copied, and existing licence terms are unchanged.
+  Private mesh/skeleton XML-family identity guards are independently authored
+  input/ownership checks, not copies of upstream resource-factory code.
+- Source inventory also references original OgreMax scene/model/utility readers
+  bearing Copyright 2010 AND Entertainment, under the OgreMax Free License and
+  the attribution recorded below. Public XML assets were inspected in place,
+  not redistributed. No source code was copied and existing terms are unchanged.
+- Resource-free replaced model descriptions use independently authored shared
+  CPU decoders informed by the already attributed published OgreMax parameter
+  readers. No new dependency/specification code was copied; project and
+  third-party licence terms remain unchanged.
+- Operation-entry configuration isolation references Three.js r160 Loader,
+  FileLoader and TextureLoader interfaces under MIT. Policy capture, detached
+  registrations/catalogues, source-scope restoration and validation are
+  independently authored; no dependency code copied or licence terms changed.
+- Native RGB/normalized-short/unsigned pixel capture and device alternatives
+  reference pinned OGRE GL3+/GLSupport contracts under MIT and Khronos
+  EXT_texture_norm16 under its specification rights. Storage bridging, lifetime,
+  validation and policy code are independently authored; no dependency source
+  or specification prose was copied and existing licence terms are unchanged.
+- Consolidated XML ownership/selection and model-resource identity are
+  independently authored. Source contracts reference the published OgreMax
+  readers under the already recorded OgreMax Free License attribution, and
+  pinned OGRE DotScene/pixel-storage contracts under MIT. Colour capture,
+  publication, validation and integration are local implementations; Khronos
+  specification rights remain with their authors. No dependency code or
+  specification prose was copied and the existing licence terms are unchanged.
+- Current-pose picking, morph name/copy and skeletal integration reference
+  Three.js r160 Mesh/Points/Line/SkinnedMesh/Ray contracts under MIT. Native
+  methods are invoked, not copied or globally patched. Snapshot staging,
+  validation, name-safe dictionaries and integration are independently authored;
+  no existing project or third-party licence terms changed.
+- Primitive assembly references Khronos OpenGL 4.3 adjacency rules (the
+  specification retains Khronos rights), pinned OGRE XMLMeshSerializer/SubMesh
+  and Three.js r160 primitive/morph interfaces under MIT. Conversion, validation,
+  metadata and integration are independently authored; no specification text or
+  dependency code copied, and no existing licence terms changed.
+- Camera/shadow frame and cold-allocation integration references pinned OGRE
+  Camera/Frustum/default/focused/LiSPSM contracts and Three.js r160 shadow-map
+  allocation/update interfaces under MIT. Shared consumers, projection ownership
+  and integration are independently authored; no dependency source copied or
+  existing project/third-party licence terms changed.
+- Billboard/mesh RGBA packing and program boundaries reference pinned OGRE
+  BillboardSet/ColourValue contracts, the published OgreMax readers credited
+  below and Three.js r160 colour attributes, program flags and buffer JSON under
+  MIT. Shared packing, data publication and scope integration are independently
+  authored; no dependency code copied or licence terms changed.
+- Billboard axes, camera frames and vertex spin reference pinned OGRE
+  BillboardSet/Node/Quaternion contracts and Three.js r160 native rendering
+  interfaces under MIT, plus the published OgreMax readers credited below.
+  Local source frame/geometry, validation, culling and consumer integration are
+  independently authored; no dependency code copied or licence terms changed.
+- Raw sky orientation/geometry/UV construction references pinned OGRE
+  SkyRenderer/PrefabFactory/Quaternion and Three.js r160 native transform/sorting
+  contracts under MIT, plus the published OgreMax readers credited below. Local
+  construction, preflight and scope-owned material sharing are independently
+  authored; no dependency code copied or licence terms changed.
+- Rotation/key interpolation references published OgreMax Utilities (credited
+  below), pinned OGRE Node/AnimationTrack/RotationalSpline/Quaternion contracts
+  and Three.js r160 native mixer interfaces. OgreQuaternion.cpp also credits
+  Geometric Tools under the Boost Software License 1.0. Local decoding, private
+  sampler factories, normalization boundaries and integration are independently
+  authored; no dependency source copied or existing licence terms changed.
+- Transform vector/default rules reference the published OgreMax Scene/Model/
+  Utilities readers (credited below) and Three.js r160 native transform contracts
+  under MIT. Local Float32 decoding, CPU staging and consumer integration are
+  independently authored; no dependency source copied or licence terms changed.
+- Pixel LOD/view scoping references pinned OGRE PixelCountLodStrategy/LodStrategy
+  and Three.js r160 physical viewport contracts under MIT. Private providers,
+  validation and nested scene-state restoration are independently authored;
+  no dependency source copied or existing licence terms changed.
+- Sky families reference pinned OGRE SkyRenderer/RenderQueue/PrefabFactory and
+  Three.js r160 material, render-order and shader contracts under MIT. Local
+  pass decoration, native late-queue bridge, resource validation and cleanup are
+  independently authored; no dependency source copied or licence terms changed.
+- Region mesh LOD construction references pinned OGRE StaticGeometry and
+  historical OGRE1.9 InstancedGeometry contracts, and Three.js r160 LOD/matrix
+  interfaces under MIT. Local resource identity, proxy assembly, shared animated
+  bindings and lifecycle integration are independently authored; no dependency
+  source copied and existing project/third-party licence terms unchanged.
+- Explicit instance-region planning references Three.js r160 BufferGeometry,
+  BufferGeometryUtils and InstancedMesh contracts under MIT. Private cache
+  invalidation, region publication and allocation retirement are independently
+  authored; no dependency source copied or existing licence terms changed.
+- Request observation/cancellation and rectangular lighting teardown reference
+  Three.js r160 TextureLoader, LoadingManager and local material lifecycle
+  interfaces under MIT. Private request settlement, barrier identity retention
+  and all-attempt variant cleanup are independently authored; no dependency
+  source copied and existing project/third-party licence terms unchanged.
+- Static directional geometry baking references OGRE StaticGeometry normal/
+  tangent/binormal inverse-scale and rotation contracts, plus Three.js r160
+  BufferGeometry/Matrix attribute interfaces under MIT. Local finite planning,
+  inverse-transpose bridge and all-attempt temporary cleanup are independently
+  authored; no dependency source copied and existing licence terms unchanged.
+- Transparent set/pass ordering references OGRE BillboardSet parent-node view
+  depth/single-renderable contracts and Three.js r160 render-order interfaces
+  under MIT. Local queue streams, contiguous pass-major ranks and integration
+  checks are independently authored; no dependency source copied and existing
+  project/third-party licence terms unchanged.
+- Animated drawable views and directional snapshots reference OGRE Node derived
+  transform/Animation vertex visibility contracts and Three.js r160 SkinnedMesh,
+  BufferGeometry and skin-normal/tangent shader interfaces under MIT. Private
+  view binding, mirror teardown and finite directional planning are independently
+  authored; no dependency source copied and existing licence terms unchanged.
+- Source pose normal integration references OGRE Entity normal finalization and
+  Vector default-Real arithmetic, plus Three.js r160 normal/morph/skin shader and
+  attribute interfaces under MIT. Private absolute-row accumulation, live normal
+  streams, shader-family preparation, rollback and baked snapshots are locally
+  authored; no dependency source copied and existing licence terms unchanged.
+- Combined mesh animation integration references OGRE Animation/AnimationTrack/
+  Entity vertex-state contracts and Three.js r160 morph/skinning interfaces under
+  MIT. Local private pose/morph planning, resource-time sampling and transactional
+  bone/vertex composition are independently authored; no source copied and
+  existing project/third-party licence terms unchanged.
+- Source-aware skeleton mixer integration references Three.js r160 action/mixer
+  evaluation interfaces and OGRE Skeleton/AnimationState contracts under MIT.
+  Local transactional action/pose integration and late CPU teardown registration
+  are independently authored; no source copied and licence terms unchanged.
+- Unified drawable/RTT material preparation references Three.js r160 native
+  point shader and WebGLPrograms colour/skinning interfaces under MIT. Local
+  per-owner preparation, variant retirement and scoped restoration are
+  independently authored; no source copied and licence terms unchanged.
+- Final custom-uniform upload ordering references Three.js r160 WebGLRenderer
+  object/material callbacks and ShaderMaterial upload interfaces under MIT.
+  Local final-draw binding and synchronous pass-library preparation are
+  independently authored; no dependency source copied, licence terms unchanged.
+- Custom-uniform/group integration references pinned OGRE Renderable custom
+  parameters and Three.js ShaderMaterial uniform upload interfaces under their
+  MIT licences. Local batch eligibility, atomic hook preflight and ownership
+  scopes are independently authored; no upstream source copied, terms unchanged.
+- Skeletal drawable/material binding references Three.js r160 Object3D copy,
+  SkinnedMesh binding and point shader interfaces under MIT. Local state transfer,
+  private shader lineage, slot preparation and construction cleanup are
+  independently authored; no upstream source copied and licence terms unchanged.
+- Packed mesh colour conversion references pinned OGRE XMLMeshSerializer and
+  ColourValue byte packing under MIT, plus Three.js r160 normalized attributes
+  and native skinning shader interfaces under MIT. Local shared decimal/range
+  validation and RGBA8 stream assembly are independently authored; no upstream
+  source copied and existing project/third-party licence terms unchanged.
+- Spatial manager/query integration references pinned OGRE OctreeSceneQuery and
+  Math ray/box contracts under MIT, plus Three.js r160 native shape interfaces
+  under MIT. Local query snapshots, lifecycle scopes, sparse-result validation
+  and named predicate selection are independently authored; no upstream source
+  copied and existing project/third-party licence terms unchanged.
+- Sealed adapter/resource ownership references Three.js r160 Skeleton.dispose
+  and WebGLTextures native target cleanup under MIT. Local non-destructive seal
+  checks and atomic resource/attachment claims are independently authored;
+  no upstream source copied and existing licence terms unchanged.
+- Animated caster/shared-state integration references pinned OGRE Mesh::_initAnimationState
+  and Entity::getShadowVolumeRenderableList under MIT, plus Three.js r160 native
+  track/action/vertex and Phong Lambert interfaces under MIT. Local once-resolved
+  resource clocks, clip assembly and lifecycle scopes are independently authored;
+  no upstream source copied and existing licence terms unchanged.
+- Mesh LOD frame isolation references Three.js r160 render/projectObject and
+  LOD interfaces under MIT. Local selection snapshots, ancestor restoration,
+  source-pass preselection and renderer argument passthrough preservation are
+  independently authored; no upstream source copied, existing terms unchanged.
+- Manual LOD state/attachment integration references pinned OGRE Entity,
+  AnimationState and Animation time-resolution contracts under MIT and native
+  Three.js r160 clip/action/interpolant interfaces under MIT. Local combined
+  tracks, pose planning and original-resource selection/teardown hooks are
+  independently authored; no upstream source copied, existing terms unchanged.
+- Mesh LOD resource assembly references pinned OGRE XMLMeshSerializer, Mesh,
+  SubMesh and Entity contracts under MIT, plus Three.js r160 clone/skin/morph
+  interfaces under MIT. Local staged descriptions, drawable views and private
+  original-skeleton attachment lookup are independently authored; no upstream
+  source is copied and existing project/third-party licence terms are unchanged.
+- Mesh/skeleton defaults and precision reference the pinned OGRE XML serializers,
+  Skeleton factory/configuration and default Real contracts under MIT, plus
+  Three.js r160 bone, skin-attribute and morph interfaces under MIT. Local scalar
+  conversion, link descriptions and whole-mesh mapping preflight are independently
+  authored; no upstream source is copied and existing licence terms are unchanged.
+- Animation/target recovery references installed Three.js r160 mixer/action,
+  interpolant, property-binding and matrix interfaces under MIT. Local sampler
+  snapshots, all-attempt restoration, private diagnostics and event descriptor
+  handling are independently authored; no upstream source is copied and
+  existing project and third-party licence terms remain unchanged.
+- External XML staging references the published OgreMax scene/utility reader and
+  pinned OGRE DotScene reader contracts, plus Three.js r160 object/layer interfaces
+  under MIT. Local CPU descriptions, input isolation, metadata copying and flag
+  application are independently authored; no upstream source is copied and
+  existing project and third-party licence terms remain unchanged.
+- Successful-operation unload references Three.js r160 resource, light-shadow,
+  animation and disposal interfaces under MIT and official cleanup documentation.
+  Local operation ownership/liveness and controller teardown registries are
+  independently authored; existing project and third-party terms are unchanged.
+- Native render recovery references Three.js r160 draw/shadow callback ordering
+  and render cleanup interfaces under MIT. Scoped callback/error registries and
+  descriptor restoration are independently authored; no dependency source is
+  copied or modified and existing licence terms remain unchanged.
+- Terrain runtime transactions reference retained OGRE terrain-selection/morph
+  contracts and Three.js r160 material/scene/disposal interfaces under MIT. Local
+  combined rollback, owned-slot restoration and controller teardown are independently
+  authored; existing project and third-party licence terms remain unchanged.
+- Cube/volume depth conversion references Three.js r160 target/depth/shader/state
+  interfaces under MIT and Khronos OpenGL ES storage/capability specifications.
+  Independent capture/publication shaders, per-slice history and lifecycle checks
+  are locally authored; no dependency source or specification text is copied and
+  existing project and third-party licence terms remain unchanged.
+- Render-target XML staging references the retained OgreMax reader contracts,
+  Three.js r160 native sizing/cube/volume interfaces under MIT and Khronos OpenGL
+  ES dimension/device-limit specifications. Local CPU descriptions, validation,
+  binding/discovery snapshots and live-layer checks are independently authored;
+  existing project/third-party licence terms remain unchanged. No specification
+  text or dependency source is copied into this implementation.
+- Resource-lifecycle development references Three.js r160 cleanup, texture,
+  render-target, skeleton, shader uniform/group and instance ownership interfaces
+  under MIT. Local transaction/graph registries, adapter transfer/borrowing,
+  completion sealing and first-error cleanup are independently authored;
+  existing project and third-party licence terms remain unchanged.
+- Transversal pass development references OGRE technique/shadow contracts and
+  Three.js r160 draw-time callbacks, model-view, instance and ray/shadow interfaces
+  under MIT. Local installation, billboard decoration/facing and scoped ownership
+  are independently authored; existing licence terms remain unchanged.
+- Converted automatic illumination additionally references pinned OGRE Technique/
+  Pass and material-script contracts under MIT, and Three.js r160 native Phong,
+  texture/alpha shader markers and blend interfaces under MIT. The technique
+  state machine, peer scopes, stage variants and strict alpha hook are locally
+  independently authored. Existing licence terms remain unchanged.
+- Source stencil caster selection/extrusion additionally references pinned OGRE
+  Entity, MovableObject, Light and DefaultSceneQueries under MIT. Local shared
+  query-bound selection, independently derived face/light halfspaces, object-space
+  distance/endpoint conversion and lazy adapter policy are independently authored.
+  Existing project and third-party licence terms remain unchanged.
+- Integrated mirror/clipping and custom-program adapters reference pinned OGRE
+  StencilShadowRenderer custom-near-plane z-fail policy under MIT, and Three.js
+  r160 WebGLClipping, shader uniform and geometry-buffer ownership interfaces under
+  MIT. Local unclipped closed-volume scopes, neutral screen cameras, descriptor/
+  typed-byte snapshots and factory ownership/rollback are independently authored.
+  Project and third-party licence terms remain unchanged; no upstream code copied.
+- Nested stencil/RTT isolation references Three.js r160 Object3D pose, per-object
+  draw/projection matrices, shader uniforms and render-stack/clipping contracts
+  under MIT. Local frame/output registries, independent distance bases, source
+  binding scopes and first-error cleanup are independently authored; terms unchanged.
+  Native instance/skeleton/attribute/bounds interfaces additionally inform local
+  deformation snapshots and invisible upload refresh. Terrain cache/morph-vector
+  restoration retains existing OGRE/Three.js notices; no dependency code is copied.
+- XML stencil/runtime/RTT integration references retained OgreMax environment/
+  target reader contracts, OGRE stencil-technique documentation under MIT and
+  Three.js r160 depth/stencil target and framebuffer-binding interfaces under MIT.
+  Local private scene routes, source guard/rollback, distance bridges and scoped
+  depth-copy/state logic are independently authored; existing terms unchanged.
+- HDR additive-frame integration references Three.js r160 render-target/output
+  shader-chunk contracts and OutputPass under MIT, plus Khronos half-float
+  renderability/float-blend specifications. The local full-screen shader,
+  physical-coordinate sampling, framebuffer/state transactions and shared
+  illumination queue orchestration are independently authored; terms unchanged.
+- Additive illumination references the OGRE material-script manual and pinned
+  OgreTechnique illumination-stage compiler under the retained MIT notice, and
+  Three.js r160 BRDF/fog/environment/material/light interfaces under MIT. Local
+  radiance partitioning, linear-context guards, intensity scopes, private stage
+  registries and adapter ownership are independently authored; terms unchanged.
+- Stencil volume development references pinned OGRE ShadowCaster and
+  StencilShadowRenderer/SceneManager/MovableObject under the retained MIT notice, plus Three.js r160
+  geometry/deformation/material/stencil interfaces under MIT. Topology welding,
+  finite volume preparation, caps/counting materials, framebuffer modulation,
+  conservative clip selection, homogeneous infinite extrusion, reconstructed
+  fragment-depth closure/log depth, fixed-function restoration, modulative scene
+  queue orchestration and world range-bounded distances/ownership are
+  independently authored; existing licence terms remain unchanged.
+- Homogeneous extrusion references pinned OGRE Media/Main directional/point
+  extrusion shaders under the retained MIT notice; fragment depth interfaces
+  reference the Khronos EXT_frag_depth specification and Three.js r160. Local
+  depth reconstruction/clipping and material ownership are independently authored.
+- Scene-manager selection references published OgreMax Scene/Utilities under the
+  retained OgreMax Free License and OGRE scene-manager interfaces under MIT.
+  Three.js scene/bounds interfaces retain MIT attribution. Factory snapshots,
+  private graph ownership and conservative live query octrees are independently
+  authored; existing licence terms remain unchanged.
+- Scoped scheme-runtime interfaces additionally reference Three.js r160 shader,
+  material/render-callback and native shadow contracts under MIT, and the retained
+  OGRE/OgreMax shader/XML references. Transform lineage, traversal facades and
+  scoped shadow ownership/restoration are independently authored; terms unchanged.
+- Material technique/scheme contracts reference the OGRE material script manual
+  and published OgreMax RTT bindings under their retained MIT/OgreMax notices.
+  Native pass/clone interfaces reference Three.js r160 under MIT. Private weak
+  libraries, scheme selection, scoped pass streams and resource ownership are
+  independently authored; existing licence terms remain unchanged.
+- Animation evaluation transaction interfaces reference Three.js r160
+  AnimationMixer, AnimationAction, PropertyMixer and interpolants under MIT.
+  Pool snapshots, deferred event gates and private finish-event identities are
+  independently authored; project and third-party licence terms remain unchanged.
+- Scene ownership/creation-aware lighting evidence additionally references
+  published OgreMax Scene/Model/Types under the retained OgreMax Free License
+  and pinned OGRE DotScene under MIT. Private creation provenance, frame
+  selection and CPU/WebGL/native-control fixtures are independently authored;
+  existing project and third-party licence terms remain unchanged.
+- Scene loading-policy/default-lighting evidence references the published 2008
+  OgreMax Scene header/reader and Utilities under the retained OgreMax Free
+  License, plus pinned OGRE MovableObject under MIT. Local mask snapshots, owned
+  selection, alias vectors, source-frame lighting and CPU/WebGL/native-control fixtures are
+  independently authored; existing licence terms remain unchanged.
+- Unlit modulation and cutout caster handling reference the MIT-licensed
+  OGRE 1.8.1 SceneManager and Three.js r160 WebGLRenderer, WebGLShadowMap,
+  Object3D shadow callbacks, Basic, colour, depth and distance shader interfaces. The native shader sources
+  are obtained from Three.js at runtime.
+- Material technique/shadow receiver evidence references pinned OGRE Pass,
+  Technique, RenderQueueSortingGrouping, TextureShadowRenderer and SceneManager
+  under the retained MIT attribution. Native shader/blend/queue interfaces
+  reference Three.js r160 under MIT. Local private identities, per-slot variants,
+  ownership/rollback and CPU/WebGL/native-control fixtures are independently
+  authored; existing project and third-party licence terms remain unchanged.
+- Animation state-loading evidence references published OgreMax Scene/Model
+  under the retained OgreMax Free License and pinned DotScene under MIT.
+  Native binding-release interfaces reference Three.js r160 under MIT. Local
+  policy snapshots, controller lifecycle and CPU/WebGL/native-control fixtures
+  are independently authored; existing licence terms remain unchanged.
+- Node initial-state evidence references published OgreMax Scene/Model/Utilities
+  under the retained OgreMax Free License and pinned OGRE DotScene under MIT.
+  Private snapshots, selection and CPU/WebGL/native controls are independently
+  authored; existing project and third-party licence terms remain unchanged.
+- Scene/model animation-library evidence references published OgreMax readers
+  under the retained OgreMax Free License and pinned OGRE SceneManager/
+  AnimationStateSet under MIT. Private creation events/replay and CPU/WebGL/
+  native-control fixtures are independently authored; licence terms unchanged.
+- Model transitive naming/animation creation evidence references published
+  OgreMax Scene/Model readers under the retained OgreMax Free License. Private
+  source records, assembly replay, namespace guards and CPU/WebGL/native controls
+  are independently authored; existing licence terms remain unchanged.
+- Node visibility, model root animation and attachment boundaries reference the OgreMax
+  scene, model and utility readers under the retained OgreMax Free License
+  and the MIT-licensed OGRE SceneNode implementation.
+- Scene object-name and typed RTT-reference/visibility evidence references
+  published OgreMax Scene/Model readers under the retained OgreMax Free License.
+  Local namespace lookup, guards and CPU/WebGL/native-control fixtures are
+  independently authored; existing licence terms remain unchanged.
+- Target/model/animation lifecycle evidence references OgreMax Scene/Model
+  readers under the retained OgreMax Free License and pinned OGRE SceneManager,
+  SceneNode and Camera under MIT. Private binding ownership, adoption/rollback
+  logic and CPU/WebGL/native-control fixtures are independently authored;
+  existing project and third-party licence terms remain unchanged.
+- Scene/root/node/target evidence references published OgreMax Scene/Model
+  readers (2008 Derek Nedelman) under the retained OgreMax Free License and pinned
+  OGRE SceneManager under MIT. CPU descriptions/staging, portability guards and
+  CPU/WebGL/native controls are independently authored; licence terms unchanged.
+- Node-animation XML/default/vector/order evidence references published
+  OgreMaxScene/OgreMaxModel (2008 Derek Nedelman), under the OgreMax Free License
+  notice in docs/reference/LICENSE. CPU description decoding, diagnostic/policy
+  staging and CPU/WebGL/native-control fixtures are independently authored;
+  existing licence terms remain unchanged.
+- Entity-family staging evidence references published OgreMaxScene/OgreMaxModel
+  entity and temporary geometry-manager readers (2008 Derek Nedelman) under the
+  retained OgreMax Free License notice in docs/reference/LICENSE. CPU decoders,
+  owned policy/data validation, weak snapshot provenance and CPU/WebGL fixtures
+  are independently authored; existing licence terms remain unchanged.
+- Generic query/bound evidence references pinned OGRE DefaultSceneQueries,
+  SceneQuery, MovableObject, Entity, Camera/Frustum, Light, BillboardSet, Math and
+  XMLMeshSerializer under the MIT notice in docs/reference/LICENSE. The local
+  bridge, owned base metadata, guards and CPU/WebGL fixtures are independently
+  authored without copied upstream implementation; licence terms are unchanged.
+- Shared camera decoding/preflight references published OgreMax Scene/Model
+  camera fields/defaults/setters under the retained OgreMax Free License notice.
+  CPU-only value ownership, recognized traversal, diagnostics and CPU/WebGL
+  fixtures are independently authored; licence terms are unchanged.
+- Shared drawable decoding references the published OgreMax Scene/Model plane
+  and billboard fields/setters under the retained OgreMax Free License notice.
+  CPU preflight, prototype-safe owner traversal, staged corner guards, diagnostic
+  context and CPU/WebGL fixtures are independently authored; terms are unchanged.
+- Plane constructor/default evidence references published OgreMaxTypes.hpp and
+  Scene/Model LoadPlane under the retained OgreMax Free License, and pinned OGRE
+  PrefabFactory basis generation under the MIT notice in docs/reference/LICENSE.
+  Local default correction/compatibility marker, early validation and CPU/WebGL
+  fixtures are independently authored without copied implementation; terms stay unchanged.
+- Native spotlight evidence references Three.js r160 light shader/ordering under
+  the dependency's retained MIT licence and Khronos GLSL boundary definitions.
+  The portable imported-cone policy, owned mask/material/controller composition,
+  failure cleanup and CPU/WebGL fixtures are independently authored; licence
+  terms remain unchanged. Details and upstream attribution: docs/reference/LICENSE.
+- Inverted spot evidence references pinned OGRE Light setters, GPU parameters
+  and RTShaderLib cosine evaluation under the MIT notice in docs/reference/LICENSE,
+  together with the published model parameters under the retained OgreMax Free
+  License. Local signed-cone handling, numerical boundary guards, CPU/WebGL tests
+  and the C++ arithmetic witness are independently authored; licence terms stay unchanged.
+- Model constructor/default evidence references published OgreMaxTypes.hpp and
+  OgreMaxModel.cpp (2008 Derek Nedelman), under the retained OgreMax Free License
+  notice in docs/reference/LICENSE. Reader identity, source-default corrections
+  and CPU/WebGL fixtures are independently authored without copied implementation.
+- Rectangular LTC evidence references Three.js r160 lights_physical_pars_fragment
+  under the dependency's retained MIT licence (2010-2023 three.js authors).
+  The local perpendicular-axis fallback, owned material/controller composition,
+  failure cleanup and CPU/WebGL fixtures are independently authored, not copied.
+- Shared light numeric decoding/default/empty-token evidence references the
+  published OgreMaxScene reader under the retained Free License notice.
+  Three.js r160 LTC basis is inspected in the dependency retaining its MIT
+  licence. Local decoding/preflight, GPU guards, stable normalization and
+  CPU/WebGL fixtures are independently authored; no upstream code is copied.
+- Light XML/direction evidence references the published 2008 OgreMaxScene
+  LoadLight reader and pinned OGRE Light::update, with their Free/MIT notices
+  retained in docs/reference/LICENSE. Three.js r160 native target/copy/uniform
+  semantics are inspected from the dependency retaining its MIT licence.
+  Local preflight, scale-free target bridge, clone ownership, numeric guards and
+  CPU/WebGL fixtures are independently authored without copying upstream code.
+- Environment vocabulary/default/selection evidence references the published
+  OgreMaxScene reader (2008 Derek Nedelman) under the OgreMax Free License notice
+  in docs/reference/LICENSE, and the pinned OGRE/DotScene references. Iterative
+  preflight, local guards, rotation/fog corrections, near-clipping shader hooks
+  and CPU/WebGL fixtures are independently authored without copied source code.
+- Empty mesh/vertex conversion and null LOD bounds reference the pinned OGRE
+  XMLMeshSerializer, Mesh constructor, AxisAlignedBox and distance strategies
+  under the MIT notice in docs/reference/LICENSE. Native empty data, GPU no-op
+  binding removal, owned track records, validation and CPU/WebGL fixtures are
+  independently authored; no upstream implementation is copied.
+- Omitted XML bone weights reference XMLMeshSerializer::readBoneAssignments and
+  StringConverter::parseReal at the pinned OGRE revision under the MIT notice
+  in docs/reference/LICENSE. The fallback correction, human-error guards and
+  CPU/WebGL fixtures are independently authored, not copied upstream code.
+- Base keyframe reference-time wrapping follows Animation::_getTimeIndex in
+  pinned OGRE Animation.cpp (copyright Torus Knot Software Ltd), under the MIT
+  notice in docs/reference/LICENSE. Float32 guards, shared Three.js integration
+  and the independently authored C++ expression probe are local implementations.
+- Mesh pose/vertex-animation vocabulary references the pinned OGRE mesh DTD
+  under the attribution in docs/reference/LICENSE. Iterative validation,
+  diagnostic ordering and pre-allocation integration are local implementations.
+- Terrain morph shader operation adapts TerrainTransforms.glsl and its
+  TerrainRTShaderSRS projection stage (copyright Torus Knot Software Ltd), under
+  the MIT attribution in docs/reference/LICENSE. Vertex validation, owned material
+  variants and hook/cache composition are independently implemented here.
+- Terrain zero-error Infinity/NaN transition and morph clamp interpretation
+  references TerrainQuadTreeNode and Math::RealEqual under the OGRE MIT notice
+  in docs/reference/LICENSE; the C++ expression probe is independently authored.
+- Terrain geometry LOD binding references Terrain::calculateCurrentLod and
+  TerrainGlobalOptions (copyright Torus Knot Software Ltd), under the MIT notice
+  in docs/reference/LICENSE. Page planning, drawable binding and viewport guards
+  are local implementations; the morph shader operation is attributed above.
+- Terrain quadtree selection and morph-state calculation follow OGRE
+  TerrainQuadTreeNode::calculateCurrentLod/setCurrentLod/setLodTransition and
+  Math::RealEqual (copyright Torus Knot Software Ltd), under the MIT attribution
+  in docs/reference/LICENSE. Validation, snapshots and iterative traversal are local.
+- Mesh per-target vertex type exclusion, pose-only baseinfo, normal-channel
+  policy, named base-target resolution and duplicate identity guards reference
+  OGRE AnimationTrack, KeyFrame, Mesh, Animation and Pose at the pinned revision (copyright
+  Torus Knot Software Ltd), under the MIT notice in docs/reference/LICENSE.
+  Repeated pose-reference insertion, first-match interpolation and per-entry
+  baseinfo subtraction reference those KeyFrame/AnimationTrack sources too.
+  Native ordered-list tracks, clone/trim and atomic guards are local code.
+  UTF-8 ordering and dense Three.js normal-target storage are local implementations.
+  Empty-target identity retention and finite XML baseinfo guards are local code;
+  XML baseinfo field reading references the pinned XMLMeshSerializer source.
+  Omission defaults also reference XMLSkeletonSerializer, StringConverter.h and
+  Animation::_applyBaseKeyFrame there; explicit malformed-number guards are local.
+  First skeleton rest/key TRS blocks and uniform factor precedence reference
+  XMLSkeletonSerializer::readBones/readKeyFrames; owned DOM selection and
+  alias/ignored-repeat guards are independently implemented locally.
+  Zero-key skeleton no-op application and base-target sampling reference
+  AnimationTrack::applyToNode and Animation::_applyBaseKeyFrame there; omitted
+  empty native bindings and explicit unsampleable-base guards are local code.
+  Empty scene-node reset references SceneManager::_applySceneAnimations and
+  DotSceneLoader track/state creation under the same MIT attribution. Historical
+  OgreMax Scene/Model creation uses the reference-reader credit below; retained
+  UUIDs, model retargeting and owned reset/rollback integration are local code.
+  Zero-keyframe no-op application and empty-track normal policy follow the same
+  AnimationTrack source. Unsampleable-base diagnostics and omission of zero-depth
+  Three.js GPU channels are independently implemented locally.
+  Retained pose filtering and normal consistency reference Pose.cpp/Pose.h and
+  Mesh.cpp under the same notice. Float32 guards, sparse Three.js delta binding
+  and the independently authored C++ cutoff probe are local implementations.
+- Mesh distance LOD and strategy aliases follow OGRE DistanceLodBoxStrategy,
+  DistanceLodSphereStrategy, DistanceLodStrategyBase, LodStrategyManager and
+  XMLMeshSerializer at the pinned revision (copyright Torus Knot Software Ltd),
+  under the MIT notice in docs/reference/LICENSE. Native selection/raycast guards,
+  cloned bounds and atomic validation are independently implemented locally.
+- Terrain composite selection follows OGRE DistanceLodSphereStrategy,
+  DistanceLodStrategyBase, Material::setLodLevels and LodStrategy threshold rules
+  (copyright Torus Knot Software Ltd), under the reproduced MIT attribution in
+  docs/reference/LICENSE. Adapter descriptors and rollback guards are local code.
+- Standalone terrain rotation order and accepted transform fields reference
+  OgreMaxScene::LoadTerrain under the OgreMax reader attribution below;
+  permissive diagnostic suppression and metadata retention are local code.
+- Camera clipping integration references three.js r160 WebGLRenderer renderScene
+  and WebGLClipping camera-space projection interfaces (copyright three.js authors),
+  under the MIT notice reproduced in docs/reference/LICENSE. Native empty-scene
+  refresh scopes are independently implemented in this project.
+- Physical framebuffer raster integration follows three.js r160 WebGLRenderer
+  state/cache binding interfaces (copyright three.js authors), under the MIT
+  notice reproduced in docs/reference/LICENSE. Borrowed target defaults are
+  preserved by the project's independent state-capture/restoration implementation.
+- Raw reflection matrices, camera-view composition and reflected winding follow OGRE
+  Math::buildReflectionMatrix, Math::makeViewMatrix, Camera::getDerivedPosition,
+  Camera::getDerivedOrientation
+  and SceneManager::_renderScene
+  (copyright Torus Knot Software Ltd), under the MIT notice reproduced in
+  docs/reference/LICENSE.
+- Movable reflection-plane derivation follows OGRE MovablePlane::_getDerivedPlane
+  (copyright Torus Knot Software Ltd), under the MIT notice reproduced in
+  docs/reference/LICENSE.
+- Plane basis, raw-normal translation and tessellation limits follow OGRE
+  PrefabFactory::loadManualPlane (copyright Torus Knot Software Ltd), under the
+  MIT notice reproduced in docs/reference/LICENSE.
+- Node direction-rotation formulae follow OGRE Vector3::getRotationTo and
+  SceneNode::setDirection (copyright Torus Knot Software Ltd), under the MIT
+  notice reproduced in docs/reference/LICENSE; the pinned source credits
+  Sam Hocevar's quaternion-from-two-vectors formulation.
+- The OGRE schema snapshots in docs/reference/ and the compiled declaration
+  tables in src/xml-grammar.js are covered by the MIT
   licence reproduced in docs/reference/LICENSE. Each snapshot identifies
   its upstream source and revision.
+  Skeleton spelling vocabulary references the pinned skeleton DTD; iterative
+  validation, transform-extension policy and dependency diagnostics are local code.
+  Animation/bone-track identity checks reference Skeleton::createAnimation and
+  Animation::createNodeTrack at that revision; Set guards and fixtures are local.
 - Dependencies retain their own licences, distributed with their packages.
+- Shared XML bone-assignment ownership and empty-container behavior reference
+  the pinned MIT-licensed SubMesh::addBoneAssignment and
+  XMLMeshSerializer::readBoneAssignments. Local guards/selection and CPU/WebGL
+  fixtures are independently authored, without copying upstream implementation.
+- Dormant shared XML animation targets reference the pinned MIT-licensed
+  Mesh::getVertexDataByTrackHandle/createPose and XMLMeshSerializer::readPoses.
+  Material-free validation carriers, owned JSON/track records, Float32 overflow
+  guards and CPU/WebGL fixtures are independently authored local code.
+- Omitted shared-vertex selection references the pinned MIT-licensed
+  XMLMeshSerializer::readSubMeshes and StringConverter::parseBool. The local
+  fallback correction and public/DOM/pose/WebGL regression fixtures are local code.
+- Whole-mesh field vocabulary references the pinned MIT-licensed OGRE mesh DTD
+  and XMLMeshSerializer legacy LOD spelling. The iterative preflight, reused
+  owner tables, schema comparison and public/helper tests are local code.
+- XML bone-assignment multiplicity, ordered retention and epsilon normalization
+  reference the pinned MIT-licensed Mesh::addBoneAssignment/_rationaliseBoneAssignments,
+  SubMesh::addBoneAssignment and Math::RealEqual. Local conversion/guards,
+  CPU/WebGL fixtures and bone-assignment-probe.cpp are independently authored.
+- XML submesh alias semantics reference the pinned MIT-licensed
+  XMLMeshSerializer::readSubMeshNames and Mesh::nameSubMesh. Vocabulary preflight,
+  clone-safe metadata, lookup helper and CPU/WebGL fixtures are independently
+  authored local code; upstream implementation code is not copied.
+- OgreMax reference reader credit: Portions of this work provided by OgreMax
+  (www.ogremax.com). Reference readers copyright 2008 Derek Nedelman and
+  2010 AND Entertainment; source
+  consulted under the OgreMax Free License for XML interpretation. That licence
+  permits commercial/non-commercial use and requires this derived-work credit;
+  The respective reference copyright holders disclaim responsibility for harm
+  caused by their reference code.
+  Active XML action input preflight and its CPU/WebGL regression fixtures are
+  independently authored human-error guards; no upstream setter code is copied.
+  Nonloop XML enabled/unpaused endpoint behavior references the pinned MIT-licensed
+  AnimationState::setTimePosition/getEnabled. Owned finish dispatch/hold suppression,
+  listener authority, cleanup and public/render regression fixtures are local code.
+  Owned XML node clock accumulation references the pinned MIT-licensed
+  AnimationState::addTime/setTimePosition. Instance-local r160 integration,
+  clock-field/pose rollback, direct/public/render fixtures and action-clock-probe.cpp
+  are independently authored local code; native Three.js code is not copied.
+  Explicit skeleton absolute-time resolution references the pinned MIT-licensed
+  Animation::_getTimeIndex. Reuse of local time conversion, transactional state
+  preparation and direct/public/linked render fixtures are independently authored.
+  Imported animation time/length Float32 defaults reference the pinned MIT-licensed
+  OgrePrerequisites.h Real declaration. Finite conversion/negative-length guards,
+  source-ordered tracks, public/render regressions and numeric probe are local code.
+  Signed/repeated mesh pose/morph insertion and exact/baseinfo sampling reference
+  the pinned MIT-licensed AnimationTrack and VertexAnimationTrack factories.
+  Float32/stable record sorting, shared Three.js scalar interpolation, indexed
+  pose-list trim, regression fixtures and rounded-key probe are local code.
+  Stable signed/repeated TRS insertion and exact-key selection reference the
+  pinned MIT-licensed AnimationTrack::createKeyFrame/getKeyFramesAtTime.
+  Owned record sorting, Three.js interpolation integration, regression fixtures
+  and key-order-probe.cpp are independently authored local code.
+  Beyond-duration TRS key storage references the pinned MIT-licensed
+  AnimationTrack::createKeyFrame; local conversion, boundary/baseinfo tests and
+  rendered scene/model/skinning fixtures are independent code.
+  DotScene duplicate animation names follow the pinned MIT-licensed
+  DotSceneLoader::processNodeAnimation and SceneManager::createAnimation;
+  rejection, retry/playback tests and WebGL fixtures are independent local code.
+  Shared scene/model animation creation follows LoadNodeAnimation/CreateInstance
+  there; effective settings, source-marker selection and ordered native integration
+  are independently implemented locally.
+- Bone attachment movable selection follows OgreMaxModel::LoadBoneAttachment;
+  its distinction from OgreMaxScene::LoadBoneAttachment is documented and tested
+  under the same OgreMax reference-reader attribution above.
+- Scene attachment transform snapshots follow OgreMaxScene::LoadBoneAttachment
+  under that same attribution, preserving its ordered per-movable creation.
+  The shared pose validation and Three.js anchor binding are original work.
+- Attachment XML grammar validation references those same OgreMax model/scene
+  readers; source copies and diagnostic policy are project implementation.
+- Replaced model description validation and repeated subentity-vector behavior
+  reference the same OgreMaxModel reader under the attribution above; isolated
+  CPU conversion and transaction cleanup are project implementation.
+- Repeated hardware-buffer policy/default rules follow OgreMaxModel,
+  OgreMaxScene and OgreMaxUtilities::LoadBufferUsage/GetBoolAttribute under
+  the same OgreMax reference-reader attribution.
+- Plane XML field validation follows OgreMaxScene/Model::LoadPlane under the
+  same attribution; strict/permissive diagnostics are project implementation.
+- Shared ordinary/replaced entity-description validation references those
+  OgreMax entity readers; named DotScene batch references follow the pinned
+  MIT-licensed DTD. Diagnostic/policy reuse is project implementation.
+- Model-versus-scene camera setter order references OgreMaxModel::LoadCamera/
+  CreateCamera and OgreMaxScene::LoadCamera under that same attribution.
+  Zero-direction no-op semantics follow the MIT-licensed OGRE Camera::setDirection.
+- Explicit nonvertical camera basis construction follows the MIT-licensed
+  Math::lookRotation definition in OgreMatrix3.h. Vertical trace-tie quaternion
+  conversion and transposed view construction also follow OgreQuaternion.cpp,
+  OgreNode.cpp and OgreMath.cpp under that same MIT attribution.
+- Raw imported-camera orientation and unnormalized reflected composition follow
+  OgreNode::convertLocalToWorldOrientation and OgreCamera::isViewOutOfDate under
+  that MIT attribution; native-camera compatibility policy is project code.
+- Shared normal/look/track fixed-Y orientation follows OgreCamera::lookAt/
+  setDirection and OgreMatrix3.h Math::lookRotation under that MIT attribution;
+  overflow rejection and helper input ownership are project implementation.
+- Camera XML field inventory references OgreMaxScene/Model::LoadCamera under
+  the OgreMax attribution above and the pinned MIT-licensed DotScene DTD;
+  diagnostic policy and prototype-safe field lookup are project code.
+- Sky projection formulae are adapted from OGRE's MIT-licensed PrefabFactory and
+  SkyRenderer; the upstream MIT notice is reproduced in docs/reference/LICENSE.
+- Animation spline tangent formulae follow OGRE SimpleSpline and RotationSpline
+  (copyright 2000-2014 Torus Knot Software Ltd), under the same MIT notice.
+- Skeleton blending and linked animation scale rules follow OGRE Skeleton and
+  AnimationTrack (copyright 2000-2014 Torus Knot Software Ltd), under that notice.
+- Directional shadow camera placement follows OGRE DefaultShadowCameraSetup
+  (copyright 2000-2014 Torus Knot Software Ltd), under that notice.
+- Point shadow camera placement, clipping and infinite-perspective coefficients
+  follow OGRE DefaultShadowCameraSetup, Light and Math (copyright 2000-2014
+  Torus Knot Software Ltd), under that MIT notice.
+- Plane-optimal projection constraints follow OGRE PlaneOptimalShadowCameraSetup
+  (copyright 2000-2014 Torus Knot Software Ltd), under that notice.
+- Directional and positional focus bodies and unit-cube fitting follow OGRE
+  FocusedShadowCameraSetup (copyright 2000-2014 Torus Knot Software Ltd and
+  2006 Matthias Fink, netAllied GmbH), under that MIT notice.
+- Plane-optimal frustum footprints follow OGRE Camera::forwardIntersect
+  (copyright 2000-2014 Torus Knot Software Ltd), under that notice.
+- LiSPSM perspective warp follows OGRE LiSPSMShadowCameraSetup (copyright
+  2000-2014 Torus Knot Software Ltd and 2006 Matthias Fink, netAllied GmbH),
+  under the MIT notice reproduced in docs/reference/LICENSE.
+- Projected/native point-shadow shader adaptations follow three.js r160
+  (copyright 2010-2023 three.js authors), under that MIT notice. Dependencies
+  also retain their distributed licence files.
 
 ------------------------------------------------------------------------
 

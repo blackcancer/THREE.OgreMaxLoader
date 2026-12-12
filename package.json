@@ -1,15 +1,19 @@
 {
   "name": "three-ogremax-loader",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-alpha.2",
   "license": "CC-BY-3.0",
   "private": true,
   "type": "module",
   "exports": "./OgreMaxLoader.js",
   "scripts": {
     "test": "node test/run.js",
-    "coverage": "c8 --all --include='OgreMaxLoader.js' --include='src/**/*.js' --reporter=text --reporter=html --reporter=json --reporter=json-summary --check-coverage --lines=100 --branches=100 --functions=100 --statements=100 npm test",
+    "coverage": "c8 --all --include='OgreMaxLoader.js' --include='src/**/*.js' --reporter=text --reporter=html --reporter=json --reporter=json-summary --check-coverage --per-file --lines=100 --branches=100 --functions=100 --statements=100 npm test",
     "docs": "jsdoc -c jsdoc.json",
-    "test:browser": "node test/browser.mjs"
+    "test:browser": "node test/browser.mjs",
+    "test:browser:point": "node test/projected-point.browser.mjs",
+    "test:browser:receivers": "node test/shadow-receivers.browser.mjs",
+    "test:browser:loading": "node test/load-options.browser.mjs",
+    "test:browser:frames": "node test/scene-frames.browser.mjs"
   },
   "peerDependencies": { "three": ">=0.160.0 <0.161.0" },
   "devDependencies": { "three": "0.160.0", "@xmldom/xmldom": "0.9.12", "c8": "12.0.0", "jsdoc": "4.0.5", "playwright": "1.63.0" }

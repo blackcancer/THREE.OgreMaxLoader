@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { SkinnedPoints, pointSkinMaterial } from '../src/skinned-points.js';
+import { OgreMaxLoader } from '../OgreMaxLoader.js';
+
+test('skinned points retain native dispatch, shader hooks, passes and deformed ray hits', () => {
+  const source = new THREE.PointsMaterial();
+  let called = 0; source.onBeforeCompile = () => { called++; };
+  const material = pointSkinMaterial(source);
+  assert.notEqual(material, source); assert.equal(pointSkinMaterial(material), material);
+  assert.match(material.customProgramCacheKey(), /ogre-point-skinning/);
+  const shader = { vertexShader: THREE.ShaderLib.points.vertexShader };
+  material.onBeforeCompile(shader, null);
+  assert.equal(called, 1); assert.match(shader.vertexShader, /skinbase_vertex/);
+  material.onBeforeCompile(shader, null);
+  for (const vertexShader of ['', '#include <common>']) assert.throws(() => material.onBeforeCompile({ vertexShader }, null));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0], 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
+  const points = new SkinnedPoints(geometry);
+  const bone = new THREE.Bone(); points.add(bone); points.bind(new THREE.Skeleton([bone]));
+  bone.position.x = 2; points.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(2, 0, 5), new THREE.Vector3(0, 0, -1));
+  ray.params.Points.threshold = 0.1;
+  const hits = ray.intersectObject(points, false);
+  assert.equal(hits.length, 1); assert.equal(hits[0].object, points);
+  const copy = points.clone(false);
+  assert.ok(copy.isPoints && copy.isSkinnedMesh && !copy.isLine && !copy.isMesh);
+  points.material.userData.passes = [source];
+  new OgreMaxLoader()._passes(points);
+  assert.ok(points.children.find(object => object.userData.ogrePass).material.userData.ogrePointSkinning);
+  new OgreMaxLoader()._passes(new THREE.Points(geometry, source));
+});

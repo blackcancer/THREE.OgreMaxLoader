@@ -15,7 +15,7 @@
             overflow: hidden;
         }
 
-        #canvas {
+        #container {
             display: block;
             width: 100%;
             height: 100%;
@@ -41,7 +41,7 @@
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
         /* OgreMaxLoader – local ES module export */
-        import { OgreMaxLoader } from '../OgreMaxLoader.js';
+        import { OgreMaxLoader, renderOgreScene, disposeOgreResources } from '../OgreMaxLoader.js';
 
         /* ── Renderer / scene / camera setup ──────────────────────────── */
         const canvas = document.getElementById('container');
@@ -49,7 +49,7 @@
         renderer.setPixelRatio(window.devicePixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight);
 
-        const scene = new THREE.Scene();
+        let scene, helpers, frame;
 
         const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
         camera.position.set(2, 1, 2);
@@ -63,7 +63,9 @@
         /* ── Load OgreMax (.scene) ────────────────────────────────────── */
         const loader = new OgreMaxLoader();
         loader.materialProfile = 'starmade';
-        // loader.texturePath = './res/otherTextures/';      // optional override
+        // The bundled files share a directory. Split exports can set
+        // loader.exportDirectories = { meshXML: 'xml', material: 'scripts', bitmap: 'images' };
+        loader.materialFiles.set('Standard_8', 'PlayerMdl.material');
 
         loader.load(
             './res/models/PlayerMdl.scene',
@@ -74,18 +76,16 @@
 
         /* Callback executed once every dependency is ready */
         function handleSceneLoaded(loadedScene) {
-            scene.add(loadedScene);                        // add full Ogre scene
-            scene.background = loadedScene.background;
-
-            // Retrieve the SkinnedMesh by name
-            const mesh = loadedScene.getObjectByName('PlayerMdl')?.children[0];
+            scene = loadedScene;
+            // Nodes and entities may share a name. Select the actual drawable.
+            const mesh = scene.getObjectByProperty('isSkinnedMesh', true);
             if (!mesh) {
-                console.warn('Mesh "PlayerMdl" not found');
+                console.warn('Aucun maillage animé dans PlayerMdl');
                 return;
             }
 
             // Helpers: grid, axes, skeleton
-            const helpers = new THREE.Group();
+            helpers = new THREE.Group();
             helpers.add(new THREE.GridHelper(5, 10, 0x007d00, 0x007d00));
             helpers.add(new THREE.AxesHelper(5));
             helpers.add(new THREE.SkeletonHelper(mesh));
@@ -101,14 +101,26 @@
 
         /* ── Render loop ─────────────────────────────────────────────── */
         function animate() {
-            requestAnimationFrame(animate);
+            frame = requestAnimationFrame(animate);
 
             const dt = clock.getDelta() * 0.75;
             if (mixer) mixer.update(dt);
 
             controls.update();
-            renderer.render(scene, camera);
+            scene.userData.updateOgre(dt);
+            renderOgreScene(renderer, scene, camera);
         }
+
+        window.addEventListener('pagehide', event => {
+            if (event.persisted) return;
+            cancelAnimationFrame(frame);
+            controls.dispose();
+            mixer?.stopAllAction();
+            helpers?.removeFromParent();
+            for (const helper of helpers?.children ?? []) helper.dispose();
+            if (scene) disposeOgreResources(scene);
+            renderer.dispose();
+        });
 
         /* ── Responsive resize ───────────────────────────────────────── */
         window.addEventListener('resize', () => {

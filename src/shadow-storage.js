@@ -1,0 +1,514 @@
+import * as THREE from 'three';
+import { bool, check, children } from './xml.js';
+import { cloneMaterial } from './material-variants.js';
+import { captureFramebufferRaster, restoreFramebufferRaster } from './framebuffer-raster.js';
+import { captureStencilFramebuffer } from './stencil-framebuffer.js';
+import { renderFrameFailed, reportRenderFailure } from './render-recovery.js';
+
+const renderers = new WeakMap();
+
+/**
+ * Derive the binary16 quantum from the exponent and round explicitly, including
+ * the subnormal interval. Upload the resulting exactly representable value.
+ * The packed caster can carry rasterization error independently of the
+ * binary16 conversion.
+ * @type {string}
+ * @internal
+ */
+const halfShadowDepth = `
+highp float ogreHalfShadowDepth(highp float depth) {
+#if __VERSION__ >= 300
+  if (depth > 0.0 && depth < 1.0) {
+    // Extract the exponent for the binade, with a minimum exponent of -14.
+    highp uint exponent = max(floatBitsToUint(depth) & 0x7f800000u, 0x38800000u);
+    highp float quantum = uintBitsToFloat(exponent - (10u << 23u));
+    return roundEven(depth / quantum) * quantum;
+  }
+#endif
+  return depth;
+}
+`;
+
+/**
+ * Solve the projected receiver plane's depth gradient from homogeneous
+ * screen-space tangents. The quotient rule leaves the same denominator in
+ * all three components, so the two-dimensional solve can cancel it. A nearly
+ * singular UV projection has no reliable slope and keeps the central depth.
+ * Derivatives are gathered by the shader entry point, before branches for
+ * light visibility, fragment clipping or selection of a cascade.
+ * @type {string}
+ * @internal
+ */
+const receiverPlane = `
+#ifdef OGRE_SHADOW_RECEIVER_PLANE
+highp vec2 ogreShadowSlope;
+highp vec2 ogreShadowOrigin;
+highp vec2 ogreShadowExtent;
+highp vec2 ogreReceiverSlope(highp vec4 p, highp vec4 px, highp vec4 py) {
+  highp vec3 x = px.xyz * p.w - p.xyz * px.w;
+  highp vec3 y = py.xyz * p.w - p.xyz * py.w;
+  highp float scale = max(max(abs(x.x), abs(x.y)), max(abs(y.x), abs(y.y)));
+  if (!(scale > 0.0)) return vec2(0.0);
+  x /= scale;
+  y /= scale;
+  highp vec3 plane = cross(x, y);
+  if (!(abs(plane.z) > 1e-6 * length(x.xy) * length(y.xy))) return vec2(0.0);
+  highp vec2 slope = -plane.xy / plane.z;
+  return all(lessThan(abs(slope), vec2(1e18))) ? slope : vec2(0.0);
+}
+
+highp float ogreCompareProjectedDepth(highp sampler2D depths, highp vec2 uv, highp float depth, bool packedDepth) {
+  highp vec2 size = ogreShadowExtent;
+  highp vec2 pixel = clamp(floor(uv * size), vec2(0.0), size - 1.0);
+  highp vec2 centre = (pixel + 0.5) / size;
+  highp float adjustment = dot(centre - ogreShadowOrigin, ogreShadowSlope);
+  // Avoid extrapolating through a grazing receiver's depth clip planes.
+  highp float corrected = clamp(depth + adjustment, min(depth, 0.0), max(depth, 1.0));
+#if __VERSION__ >= 300
+  highp vec4 stored = texelFetch(depths, ivec2(pixel), 0);
+#else
+  highp vec4 stored = texture2D(depths, centre);
+#endif
+  highp float magnitude = max(abs(corrected), abs(depth));
+  // The shadow pass rasterizes the projected XY at subpixel precision.
+  // Allow for rounding to half a subpixel in each axis of a shadow texel.
+  highp float tolerance = dot(abs(ogreShadowSlope), 1.0 / size) * ogreShadowSubpixel +
+    8.0 * 1.1920929e-7 * magnitude;
+  // The packed caster remaps clip Z from [-1,1] to [0,1] after projection.
+  // Cancellation near -1 costs absolute precision even at small window depths.
+  if (packedDepth) return step(corrected - tolerance - 2.0 * 1.1920929e-7, unpackRGBAToDepth(stored));
+  return step(ogreHalfShadowDepth(corrected - tolerance), stored.r);
+}
+#endif
+`;
+
+/**
+ * Read the later OgreMax reader's storage selection. The outer attribute is
+ * consulted once shadowTextures exists and defaults to the block's selfShadow.
+ * The constructor defaults to luminance when there is no texture child.
+ * @param {Element} node - The shadows element.
+ * @param {object} [context] - Operation dialect and scene boolean policy.
+ * @returns {'depth'|'mask'} Requested floating depth or luminance mask.
+ * @internal
+ */
+export function shadowStorageMode(node, context) {
+  const depth = bool(node, 'useDepthTexture', bool(node, 'selfShadow', true, context), context);
+  return children(node, 'shadowTextures').length && depth ? 'depth' : 'mask';
+}
+
+/**
+ * Resolve the source GL storage through WebGL capabilities before configuration
+ * changes live lights. The RGBA8 compatibility path for depth keeps native
+ * packed depth, preserving comparisons when a floating target is unavailable.
+ * @param {THREE.WebGLRenderer} renderer - Destination renderer.
+ * @param {'depth'|'mask'} mode - Requested semantics.
+ * @param {'native'|'convert'} policy - Operation's format substitution policy.
+ * @returns {object|undefined} Scalar target description or native packed depth.
+ * @throws {OgreMaxError} E_UNSUPPORTED when native storage is unavailable.
+ * @internal
+ */
+export function resolveShadowStorage(renderer, mode, policy) {
+  if (!renderer.isWebGLRenderer) return undefined;
+  const webgl2 = renderer.capabilities.isWebGL2;
+  if (mode === 'mask') {
+    check(webgl2 || policy === 'convert', 'Luminance shadow storage requires WebGL2 or format conversion', 'E_UNSUPPORTED');
+    return { mode, format: webgl2 ? THREE.RedFormat : THREE.RGBAFormat, type: THREE.UnsignedByteType,
+      sourceFormat: 'PF_L8', storageFormat: webgl2 ? 'R8' : 'RGBA8' };
+  }
+  const half = webgl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+  check(half || policy === 'convert', 'FLOAT16_R shadow storage requires a WebGL2 floating colour buffer', 'E_UNSUPPORTED');
+  return half ? { mode, format: THREE.RedFormat, type: THREE.HalfFloatType,
+    sourceFormat: 'PF_FLOAT16_R', storageFormat: 'R16F' } : undefined;
+}
+
+/**
+ * Return the last generated shadow texture for a light on the given renderer.
+ * Scalar depth is normalized to [0,1] and rounded to the nearest binary16
+ * value with ties to even. Luminance uses 1 for uncovered texels and 0 for
+ * caster coverage. The packed RGBA8 fallback uses native Three.js packing.
+ * Only completed shadow passes publish a result. A failed caster pass,
+ * replaced GPU allocation, resize or context loss invalidates the image.
+ * The result remains loader-owned and can change on reconfiguration.
+ * @param {THREE.Light} light - Configured light.
+ * @param {THREE.WebGLRenderer} renderer - Renderer that generated its map.
+ * @returns {THREE.Texture|undefined} Scalar publication or native packed map.
+ */
+export function getOgreShadowTexture(light, renderer) {
+  const record = renderers.get(renderer)?.shadows.get(light)?.get(light.shadow);
+  if (!record) return undefined;
+  const native = record.shadow.map?.texture;
+  if (!native || native !== record.source || renderer.getContext().isContextLost() ||
+    renderer.properties.get(native).__webglTexture !== record.nativeAllocation ||
+    (record.storage && renderer.properties.get(record.target.texture).__webglTexture !== record.allocation)) return undefined;
+  return record.storage ? record.target.texture : native;
+}
+
+/**
+ * Release every registration for this result, including lights whose disposal
+ * listeners throw. Clear ownership before invoking those listeners.
+ * @param {Map} publications - Renderer-to-light registration maps for a root.
+ * @returns {void}
+ * @throws {*} First cleanup failure, if any.
+ * @internal
+ */
+export function disposeShadowPublications(publications) {
+  const registrations = Array.from(publications.values()).flatMap(owned => Array.from(owned.values()));
+  publications.clear();
+  let failed = false, firstError;
+  for (const record of registrations) {
+    try { record.release(); }
+    catch (error) {
+      if (!failed) { failed = true; firstError = error; }
+    }
+  }
+  if (failed) throw firstError;
+}
+
+/**
+ * Unlink an atlas before its first write. Three.js reuses texture identities
+ * across frames and resizes, so identity alone cannot indicate completion.
+ * Keep the GPU resources for a subsequent manual or automatic retry.
+ * @param {object} state - Renderer-local publication controller.
+ * @param {object} record - One selected light and shadow identity.
+ * @returns {void}
+ * @internal
+ */
+function invalidate(state, record) {
+  if (state.outputs.get(record.source) === record) state.outputs.delete(record.source);
+  record.source = undefined;
+  record.nativeAllocation = undefined;
+}
+
+/**
+ * Make one complete batch visible to the public getter and receiver uniforms.
+ * A failure in a later scalar conversion must also invalidate earlier lights
+ * in the same update. Lights skipped by manual update flags retain their maps.
+ * @param {THREE.WebGLRenderer} renderer - Owning device.
+ * @param {object} state - Renderer-specific shadow registrations.
+ * @param {object[]} records - Updated maps for the current viewport.
+ * @param {object} raster - Physical viewport and scissor before native shadow rendering.
+ * @returns {void}
+ * @internal
+ */
+function publishBatch(renderer, state, records, raster) {
+  const pending = records.filter(record => record.storage);
+  if (pending.length) publishShadowFrame(renderer, state, pending, raster);
+  for (const record of records) {
+    const source = record.shadow.map?.texture;
+    if (!source) continue;
+    record.source = source;
+    record.nativeAllocation = renderer.properties.get(source).__webglTexture;
+    state.outputs.set(source, record);
+  }
+}
+
+/**
+ * Publish from the completed native caster atlas. A single full-screen draw
+ * preserves its layout and leaves Three.js's packed map available to native
+ * receivers. Alpha discard, animation and custom caster depth are resolved by
+ * the original caster pass.
+ * @param {THREE.WebGLRenderer} renderer - Active r160 renderer.
+ * @param {object} state - Renderer-local publication pass.
+ * @param {object} record - Owned output and source policy.
+ * @returns {void}
+ * @internal
+ */
+function publish(renderer, state, record) {
+  const map = record.shadow.map;
+  const { mode, format, type, sourceFormat, storageFormat } = record.storage;
+  if (!record.target) {
+    record.target = new THREE.WebGLRenderTarget(map.width, map.height, {
+      format, type, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter
+    });
+    const texture = record.target.texture;
+    texture.name = map.texture.name + '.ogre';
+    Object.assign(texture.userData, { ogreShadowMode: mode, ogreShadowSourceFormat: sourceFormat, ogreShadowStorageFormat: storageFormat });
+  } else if (record.target.width !== map.width || record.target.height !== map.height) {
+    record.target.setSize(map.width, map.height);
+  }
+  state.material.uniforms.depthSource.value = map.texture;
+  state.material.uniforms.luminanceMask.value = mode === 'mask';
+  try {
+    renderer.setRenderTarget(record.target);
+    const gl = state.gl;
+    const allocation = renderer.properties.get(record.target.texture).__webglTexture;
+    check(allocation, 'Shadow publication texture was not allocated', 'E_RUNTIME');
+    if (record.allocation !== allocation) {
+      check(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
+        'Shadow publication framebuffer is incomplete', 'E_UNSUPPORTED');
+      if (renderer.capabilities.isWebGL2) {
+        const attachment = pname => gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, pname);
+        const half = type === THREE.HalfFloatType;
+        check(attachment(gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE) === (half ? 16 : 8) &&
+          attachment(gl.FRAMEBUFFER_ATTACHMENT_GREEN_SIZE) === 0 &&
+          attachment(gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === (half ? gl.FLOAT : gl.UNSIGNED_NORMALIZED),
+        'Shadow publication framebuffer format differs from the requested storage', 'E_UNSUPPORTED');
+      }
+      record.allocation = allocation;
+    }
+    renderer.render(state.scene, state.camera);
+  } finally { state.material.uniforms.depthSource.value = null; }
+}
+
+/**
+ * Install one publication pass per renderer. The native shadow pass is called
+ * first so its camera, clipping, viewport and caster behaviour remain intact.
+ * Renderer-local resources are released when the last light unregisters.
+ * @param {THREE.WebGLRenderer} renderer - Destination renderer.
+ * @returns {object} Renderer-local controller state.
+ * @internal
+ */
+function createShadowPublication(renderer) {
+  const geometry = new THREE.PlaneGeometry(2, 2);
+  const material = new THREE.ShaderMaterial({
+    uniforms: { depthSource: { value: null }, luminanceMask: { value: false } },
+    vertexShader: 'varying vec2 sampleUV; void main(){sampleUV=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
+    fragmentShader: `#include <packing>
+${halfShadowDepth}
+uniform highp sampler2D depthSource;
+uniform bool luminanceMask;
+varying vec2 sampleUV;
+void main() {
+  vec4 encoded = texture2D(depthSource, sampleUV);
+  float scalar = 1.0;
+  if (!all(equal(encoded, vec4(1.0)))) {
+    scalar = luminanceMask ? 0.0 : ogreHalfShadowDepth(unpackRGBAToDepth(encoded));
+  }
+  gl_FragColor = vec4(vec3(scalar), 1.0);
+}`,
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false
+  });
+  const scene = new THREE.Scene(), camera = new THREE.Camera();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const original = renderer.shadowMap.render;
+  const state = { geometry, material, scene, camera, original, shadows: new WeakMap(),
+    outputs: new WeakMap(), users: 0, gl: renderer.getContext() };
+  state.render = function (lights, ...args) {
+    const active = this.enabled && (this.autoUpdate || this.needsUpdate);
+    const updated = active ? lights.map(light => state.shadows.get(light)?.get(light.shadow))
+      .filter(record => record && (record.shadow.autoUpdate || record.shadow.needsUpdate)) : [];
+    if (!updated.length) return original.call(this, lights, ...args);
+    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+    const raster = captureFramebufferRaster(renderer);
+    for (const record of updated) invalidate(state, record);
+    let complete = false;
+    try {
+      try { original.call(this, lights, ...args); }
+      catch (error) {
+        // A camera or custom projection can throw before r160 rebinds the
+        // destination. Preserve the original failure even if rebinding fails.
+        try { restoreFramebufferRaster(renderer, target, face, mip, raster); }
+        catch { /* The projection failure has priority. */ }
+        throw error;
+      }
+      // r160 restores target defaults, losing post-bind viewport overrides.
+      // Reapply them even if a guarded caster callback failed. The scalar
+      // publication pass restores this same snapshot when it finishes.
+      if (renderFrameFailed(renderer) || !updated.some(record => record.storage)) {
+        restoreFramebufferRaster(renderer, target, face, mip, raster);
+      }
+      if (renderFrameFailed(renderer)) return;
+      publishBatch(renderer, state, updated, raster);
+      complete = true;
+    } catch (error) {
+      reportRenderFailure(renderer, error);
+    } finally {
+      if (!complete) {
+        this.needsUpdate = true;
+        for (const record of updated) {
+          invalidate(state, record);
+          record.shadow.needsUpdate = true;
+        }
+      }
+    }
+  };
+  renderer.shadowMap.render = state.render;
+  renderers.set(renderer, state);
+  return state;
+}
+
+/**
+ * Run all pending scalar draws with a shared state snapshot. Preserve the
+ * first failure through restoration of the destination and fixed-function state.
+ * @param {THREE.WebGLRenderer} renderer - Renderer executing the shadow pass.
+ * @param {object} state - Renderer-local publication controller.
+ * @param {object[]} pending - Maps written by the preceding native shadow pass.
+ * @param {object} raster - Physical viewport and scissor before native shadow rendering.
+ * @returns {void}
+ * @throws {*} First publication or restoration failure.
+ * @internal
+ */
+function publishShadowFrame(renderer, state, pending, raster) {
+  const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+  const restoreFixed = captureStencilFramebuffer(renderer);
+  const xr = renderer.xr.enabled, autoClear = renderer.autoClear, shadows = renderer.shadowMap.enabled;
+  const autoReset = renderer.info.autoReset, counters = { ...renderer.info.render };
+  renderer.xr.enabled = false;
+  renderer.autoClear = false;
+  renderer.shadowMap.enabled = false;
+  renderer.info.autoReset = false;
+  let failed = false, firstError;
+  const attempt = action => {
+    try { action(); } catch (error) {
+      if (!failed) { failed = true; firstError = error; }
+    }
+  };
+  try { attempt(() => { for (const record of pending) publish(renderer, state, record); }); }
+  finally {
+    renderer.xr.enabled = xr;
+    renderer.autoClear = autoClear;
+    renderer.shadowMap.enabled = shadows;
+    renderer.info.autoReset = autoReset;
+    Object.assign(renderer.info.render, counters);
+    attempt(() => restoreFramebufferRaster(renderer, target, face, mip, raster));
+    attempt(restoreFixed);
+  }
+  if (failed) throw firstError;
+}
+
+/**
+ * Keep each scene's active light registrations synchronized with the budget.
+ * Removing a light clears only that owner's binding. Source target disposal
+ * remains under the light's normal Three.js/resource lifecycle.
+ * @param {THREE.WebGLRenderer} renderer - Active device.
+ * @param {Map} owned - Registration set for this scene and renderer.
+ * @param {Set<THREE.Light>} lights - Selected source lights.
+ * @param {object|undefined} storage - Device-resolved colour storage.
+ * @returns {void}
+ * @internal
+ */
+export function configureShadowPublication(renderer, owned, lights, storage) {
+  for (const [light, record] of owned) {
+    if (lights.has(light) && record.shadow === light.shadow && record.storage?.storageFormat === storage?.storageFormat) continue;
+    owned.delete(light);
+    record.release();
+  }
+  if (!lights.size || !renderer.isWebGLRenderer) return;
+  const state = renderers.get(renderer) ?? createShadowPublication(renderer);
+  for (const light of lights) {
+    if (owned.has(light)) continue;
+    const record = { shadow: light.shadow, storage, release() {
+      const active = state.shadows.get(light);
+      if (active?.get(record.shadow) === record) active.delete(record.shadow);
+      invalidate(state, record);
+      try { record.target?.dispose(); } finally {
+        if (--state.users === 0) {
+          if (renderer.shadowMap.render === state.render) renderer.shadowMap.render = state.original;
+          renderers.delete(renderer);
+          try { state.geometry.dispose(); } finally { state.material.dispose(); }
+        }
+      }
+    } };
+    state.users++;
+    if (!state.shadows.has(light)) state.shadows.set(light, new WeakMap());
+    state.shadows.get(light).set(record.shadow, record);
+    owned.set(light, record);
+  }
+}
+
+/**
+ * Check whether this renderer can project high precision screen derivatives
+ * into a shadow map. WebGL1 needs the optional derivative extension.
+ * @param {THREE.WebGLRenderer} renderer - Destination WebGL context owner.
+ * @returns {boolean} Whether per-texel depth correction is available.
+ * @internal
+ */
+export function supportsShadowSlope(renderer) {
+  return renderer.capabilities.isWebGL2 ||
+    (renderer.capabilities.precision === 'highp' && renderer.extensions.has('OES_standard_derivatives'));
+}
+
+/**
+ * Adapt Three.js standard comparisons for scalar or packed light maps in one
+ * draw. Uniform accessors retain native light ordering and use the same sampler
+ * slots. A per-light mode is set before invoking each native or cascade kernel.
+ * With fragment derivatives, compare packed and R16F depths with the biased receiver
+ * plane at that texel's centre. The final depth uses publication precision.
+ * R8 coverage, unrelated native maps and devices without derivatives retain
+ * their original kernels. Mode -1 identifies loader-owned packed maps.
+ * @param {THREE.Material} source - Receiver with any projected/cascade variant.
+ * @returns {THREE.Material} Owned receiver with scalar sampling support.
+ * @internal
+ */
+export function storageReceiverMaterial(source) {
+  const material = cloneMaterial(source), compile = material.onBeforeCompile, programKey = material.customProgramCacheKey;
+  material.customProgramCacheKey = function () {
+    return programKey.call(source) + ':ogre-shadow-storage';
+  };
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+    let fragment = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', chunk);
+    if (!fragment.includes(chunk)) return;
+    for (const name of ['lights_fragment_begin', 'shadowmask_pars_fragment']) {
+      fragment = fragment.replace(`#include <${name}>`, THREE.ShaderChunk[name]);
+    }
+    const main = /void\s+main\s*\(\s*(?:void\s*)?\)\s*\{/;
+    const planar = main.test(fragment) && supportsShadowSlope(renderer);
+    if (planar && !renderer.capabilities.isWebGL2) shader.extensionDerivatives = true;
+    let modes = '', slopeDeclarations = '', prepareSlopes = '';
+    for (const [family, macro] of [['directional', 'DIR'], ['spot', 'SPOT'], ['point', 'POINT']]) {
+      const sampler = family + 'ShadowMap', uniform = shader.uniforms[sampler];
+      if (!uniform) continue;
+      const mode = 'ogreStorage_' + family;
+      let native = uniform.value ?? [];
+      const output = texture => renderers.get(renderer)?.outputs.get(texture);
+      // ShaderMaterial can share record objects with its borrowed source.
+      // Replace the record in this program's owned dictionary only.
+      shader.uniforms[sampler] = {
+        set value(value) { native = value; },
+        get value() { return native.map(texture => output(texture)?.target?.texture ?? texture); }
+      };
+      shader.uniforms[mode] = { get value() { return native.map(texture => {
+        const record = output(texture);
+        if (!record) return 0;
+        return record.storage ? record.storage.mode === 'mask' ? 2 : 1 : -1;
+      }); } };
+      modes += `#if NUM_${macro}_LIGHT_SHADOWS > 0\nuniform float ${mode}[ NUM_${macro}_LIGHT_SHADOWS ];\n#endif\n`;
+      const count = `NUM_${macro}_LIGHT_SHADOWS`, slope = 'ogreSlope_' + family;
+      const coord = family === 'spot' ? 'vSpotLightCoord' : family === 'point' ? 'vPointShadowCoord' : 'vDirectionalShadowCoord';
+      slopeDeclarations += `#if ${count} > 0\nhighp vec2 ${slope}[${count}];\n#endif\n`;
+      prepareSlopes += `#if ${count} > 0
+        for (int lightIndex = 0; lightIndex < ${count}; lightIndex++) {
+          if (abs(${mode}[lightIndex]) == 1.0) {
+            highp vec4 p = ${coord}[lightIndex];
+            ${slope}[lightIndex] = ogreReceiverSlope(p, dFdx(p), dFdy(p));
+          } else {
+            ${slope}[lightIndex] = vec2(0.0);
+          }
+        }
+        #endif
+      `;
+      const call = new RegExp(`(get(?:Ogre)?[A-Za-z]*Shadow|getOgre[A-Za-z]*Cascade)\\( (?:UNROLLED_LOOP_INDEX, )?${sampler}\\[ i \\][^;?\\n]*? \\)`, 'g');
+      fragment = fragment.replace(call, expression => {
+        const gradient = planar ? `ogreShadowSlope = ${slope}[ i ], ` : '';
+        return `( ogreShadowStorageMode = ${mode}[ i ], ${gradient}${expression} )`;
+      });
+    }
+    if (planar) {
+      const gl = renderer.getContext();
+      const halfSubpixel = 0.5 * 2 ** -gl.getParameter(gl.SUBPIXEL_BITS);
+      shader.uniforms.ogreShadowSubpixel = { value: halfSubpixel };
+      fragment = '#define OGRE_SHADOW_RECEIVER_PLANE\n' + fragment.replace(main, match =>
+        match + '\n#ifdef USE_SHADOWMAP\nogrePrepareReceiverSlopes();\n#ifdef OGRE_SHADOW_CASCADE_RECEIVER_PLANE\nogrePrepareCascadeSlopes();\n#endif\n#endif\n');
+    }
+    shader.fragmentShader = fragment.replace(chunk, chunk
+      .replace('float texture2DCompare( sampler2D', modes + halfShadowDepth +
+        '#ifdef OGRE_SHADOW_RECEIVER_PLANE\nuniform highp float ogreShadowSubpixel;\n#endif\n' +
+        receiverPlane + '#ifdef OGRE_SHADOW_RECEIVER_PLANE\n' + slopeDeclarations +
+        'void ogrePrepareReceiverSlopes() {\n' + prepareSlopes + '}\n#endif\n' +
+        'float ogreShadowStorageMode = 0.0;\nfloat texture2DCompare( highp sampler2D')
+      .replace('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias;\n' +
+        '#ifdef OGRE_SHADOW_RECEIVER_PLANE\nogreShadowOrigin = shadowCoord.xy; ogreShadowExtent = shadowMapSize;\n#endif')
+      .replace('return step( compare, unpackRGBAToDepth( texture2D( depths, uv ) ) );',
+        '#ifdef OGRE_SHADOW_RECEIVER_PLANE\n' +
+        'if (abs(ogreShadowStorageMode) == 1.0) return ogreCompareProjectedDepth(depths, uv, compare, ogreShadowStorageMode < 0.0);\n#endif\n' +
+        'highp vec4 sampleValue = texture2D( depths, uv );\n' +
+        'if (ogreShadowStorageMode > 1.5) return sampleValue.r;\n' +
+        'if (ogreShadowStorageMode > 0.5) return step(ogreHalfShadowDepth(compare), sampleValue.r);\n' +
+        'return step(compare, unpackRGBAToDepth(sampleValue));'));
+  };
+  return material;
+}

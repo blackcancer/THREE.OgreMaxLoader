@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { directionalShadow } from '../src/directional-shadow.js';
+
+test('directional shadow camera follows the view and snaps in light space', () => {
+  const light = new THREE.DirectionalLight(), view = new THREE.PerspectiveCamera(60, 1, 1, 100);
+  light.position.set(0, 0, 1); light.shadow.mapSize.set(600, 600);
+  view.position.set(0.2, -0.2, 5);
+  const original = light.position.clone();
+  directionalShadow(light, view, 0.6);
+  light.shadow.updateMatrices(light);
+  assert.deepEqual(light.shadow.camera.position.toArray(), [0, 0, 9825]);
+  assert.equal(light.shadow.camera.left, -300);
+  assert.equal(light.shadow.camera.far, 200001);
+  assert.ok(light.position.equals(original));
+  view.position.x = 1.2;
+  directionalShadow(light, view, 0);
+  light.shadow.updateMatrices(light);
+  assert.deepEqual(light.shadow.camera.position.toArray(), [1, 0, 10005]);
+  light.position.set(0, 1, 0);
+  directionalShadow(light, view, 0.6); light.shadow.updateMatrices(light);
+  assert.deepEqual(light.shadow.camera.up.toArray(), [0, 0, 1]);
+  assert.ok(light.shadow.matrix.elements.every(Number.isFinite));
+  for (const units of [0, -1, Infinity, NaN]) assert.throws(() => directionalShadow(light, view, 0.6, units), /unit conversion/);
+  for (const far of [-1, Infinity, NaN]) assert.throws(() => directionalShadow(light, view, 0.6, 1, far), /far distance/);
+  view.near = 0;
+  assert.throws(() => directionalShadow(light, view, 0.6), /near plane/);
+  view.near = 1; light.position.set(0, 0, 0);
+  assert.throws(() => directionalShadow(light, view, 0.6), /no direction/);
+  light.position.z = 1; view.near = 1e38;
+  assert.throws(() => directionalShadow(light, view, 0.6), /overflow/);
+});
+
+test('shadow near distance follows camera-parent scaling and rotation', () => {
+  const light = new THREE.DirectionalLight(), parent = new THREE.Group();
+  const view = new THREE.PerspectiveCamera(60, 1, 1, 100);
+  parent.add(view); parent.scale.setScalar(0.01); parent.rotation.y = Math.PI / 2;
+  directionalShadow(light, view, 0.6, 100);
+  assert.ok(Math.abs(light.shadow.camera.near - 0.01) < 1e-12);
+  assert.ok(Math.abs(light.shadow.camera.right - 3) < 1e-12);
+  light.shadow.updateMatrices(light);
+  assert.ok(light.shadow.camera.position.x < -1.7);
+  assert.equal(light.shadow.camera.position.y, 100);
+  parent.scale.set(2, 3, 4);
+  directionalShadow(light, view, 0.6);
+  assert.equal(light.shadow.camera.near, 4);
+  parent.scale.z = 0;
+  assert.throws(() => directionalShadow(light, view, 0.6), /near plane/);
+});

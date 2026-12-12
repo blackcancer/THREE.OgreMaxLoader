@@ -17,15 +17,21 @@ test('human numeric mistakes reject; signed decimals, exponents and signed zero 
 
 test('float32 overflow, empty geometry and exact influence boundaries are validated', () => {
   assert.throws(() => geometry(xml(geo.replace('x="1"', 'x="1e100"'))), /overflows Float32/);
-  assert.throws(() => geometry(xml('<geometry vertexcount="0"><vertexbuffer positions="true"/></geometry>')));
+  // The source reader explicitly returns for vertexcount zero; negative counts
+  // remain deliberate human-input errors, not a reason to reject valid empties.
+  assert.equal(geometry(xml('<geometry vertexcount="0"><vertexbuffer positions="true"/></geometry>')).attributes.position.count, 0);
+  assert.throws(() => geometry(xml('<geometry vertexcount="-1"><vertexbuffer positions="true"/></geometry>')), { code: 'E_RANGE' });
   const four = '<boneassignments>' + [0, 1, 2].flatMap(v => [0, 1, 2, 65535].map(b => `<vertexboneassignment vertexindex="${v}" boneindex="${b}" weight="0.25"/>`)).join('') + '</boneassignments>';
   const g = geometry(xml(geo)); assignments(xml(four), g);
   assert.equal(g.attributes.skinIndex.getW(0), 65535); assert.equal(g.attributes.skinWeight.getW(0), 0.25);
   const fifth = four.replace('</boneassignments>', '<vertexboneassignment vertexindex="0" boneindex="3" weight="1"/></boneassignments>');
-  assert.throws(() => assignments(xml(fifth), geometry(xml(geo))), /More than four/);
+  const reduced = geometry(xml(geo)); assignments(xml(fifth), reduced);
+  assert.deepEqual(Array.from(reduced.attributes.skinIndex.array.slice(0, 4)), [1, 2, 65535, 3]);
+  assert.ok(Math.abs(reduced.attributes.skinWeight.getW(0) - 4 / 7) < 1e-6);
   const duplicate = weights.replace('</boneassignments>', '<vertexboneassignment vertexindex="0" boneindex="0" weight="1"/></boneassignments>');
-  assert.throws(() => assignments(xml(duplicate), geometry(xml(geo))), /Duplicate bone influence/);
-  for (const token of ['1e100', '1e-100']) assert.throws(() => assignments(xml(weights.replaceAll('weight="1"', `weight="${token}"`)), geometry(xml(geo))));
+  const repeated = geometry(xml(geo)); assignments(xml(duplicate), repeated);
+  assert.deepEqual(Array.from(repeated.attributes.skinWeight.array.slice(0, 4)), [0.5, 0.5, 0, 0]);
+  for (const token of ['1e100', '1e-100', '-1e-100']) assert.throws(() => assignments(xml(weights.replaceAll('weight="1"', `weight="${token}"`)), geometry(xml(geo))));
 });
 
 test('material human errors reject instead of silently disabling features', () => {
